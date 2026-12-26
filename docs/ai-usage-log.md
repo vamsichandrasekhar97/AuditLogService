@@ -413,3 +413,41 @@ This log is intended to provide a transparent record of AI assistance throughout
 AI tools are used as engineering assistants. Requirements interpretation, design decisions, code review, validation, and final acceptance remain subject to human judgement.
 
 The final deliverable must reflect the actual work performed, including AI contributions, human modifications, rejected suggestions, and validation evidence.
+
+---
+
+## AI-006: Initial AuditEvent Domain Entity Implementation and Unit Testing
+
+**Date:** 26 December 2026
+
+**Task:** Initial AuditEvent Domain Entity Implementation and Unit Testing
+
+**AI Tool:** GitHub Copilot Chat
+**Design:** Reviewed and approved before implementation.
+
+### AI Contribution
+
+Implemented the immutable `AuditEvent` entity with a private constructor and public static `Create` factory. The factory validates the event fields, requires resource type and ID to be provided together, validates and defensively clones JSON object payloads, and validates the UTC timestamp offset.
+
+### Files Created
+
+- `src/AuditLog.Domain/AuditEvents/AuditEvent.cs`
+- `tests/AuditLog.UnitTests/Domain/AuditEvents/AuditEventTests.cs`
+
+### Files Deleted
+
+- `src/AuditLog.Domain/Class1.cs`
+- `tests/AuditLog.UnitTests/UnitTest1.cs`
+
+### Human Review
+
+Source code reviewed against the approved design.
+
+### Validation Performed
+
+- Build: `dotnet build AuditLogService.sln --no-restore -p:SuppressImplicitGitSourceLink=true` — successful, 0 warnings, 0 errors.
+- Tests: `dotnet test AuditLogService.sln --no-build -p:SuppressImplicitGitSourceLink=true` — 29 passed (28 unit tests and 1 integration test), 0 failed.
+
+### Related Git Commit
+
+Pending.
