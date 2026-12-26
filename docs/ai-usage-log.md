@@ -528,7 +528,7 @@ The first full integration-test run had one failure in the database-unavailable 
 
 ### Related Git Commit
 
-Pending — commit to be recorded after the implementation and AI usage log are staged and committed.
+`88b64e1` — `feat: add PostgreSQL audit event persistence`
 
 ---
 
