@@ -35,19 +35,19 @@ AI-generated output is treated as a proposal until it has been reviewed and vali
 
 Use the following structure for each significant AI-assisted engineering activity.
 
-**Entry ID:**  
-**Date:**  
-**Task / Feature:**  
-**AI Tool:**  
-**Mode:** Ask / Agent / Edit  
-**Actual Prompt or Prompt Summary:**  
-**AI Contribution:**  
-**Files Created or Modified:**  
-**Human Review:**  
-**Changes Accepted:**  
-**Changes Modified or Rejected:**  
-**Validation Performed:**  
-**Actual Test Results:**  
+**Entry ID:**
+**Date:**
+**Task / Feature:**
+**AI Tool:**
+**Mode:** Ask / Agent / Edit
+**Actual Prompt or Prompt Summary:**
+**AI Contribution:**
+**Files Created or Modified:**
+**Human Review:**
+**Changes Accepted:**
+**Changes Modified or Rejected:**
+**Validation Performed:**
+**Actual Test Results:**
 **Related Git Commit:**
 
 ---
@@ -56,10 +56,10 @@ Use the following structure for each significant AI-assisted engineering activit
 
 ## AI-001: Initial SRS Generation
 
-**Date:** 25 December 2026  
-**Project:** AuditLogService  
-**Phase:** Requirements Analysis  
-**AI Tool:** GitHub Copilot Chat  
+**Date:** 25 December 2026
+**Project:** AuditLogService
+**Phase:** Requirements Analysis
+**AI Tool:** GitHub Copilot Chat
 **Interaction Mode:** Ask
 
 ### Objective
@@ -102,10 +102,10 @@ Not applicable – documentation-only activity.
 
 ## AI-002: SRS Refinement and Formatting
 
-**Date:** 25 December 2026  
-**Project:** AuditLogService  
-**Phase:** Requirements Analysis  
-**AI Tool:** GitHub Copilot Chat  
+**Date:** 25 December 2026
+**Project:** AuditLogService
+**Phase:** Requirements Analysis
+**AI Tool:** GitHub Copilot Chat
 **Interaction Mode:** Ask
 
 ### Objective
@@ -157,10 +157,10 @@ Not applicable – documentation-only activity.
 
 ## AI-003: Architecture Design and Review
 
-**Date:** 26 December 2026  
-**Project:** AuditLogService  
-**Phase:** Architecture Design  
-**AI Tool:** GitHub Copilot Chat  
+**Date:** 26 December 2026
+**Project:** AuditLogService
+**Phase:** Architecture Design
+**AI Tool:** GitHub Copilot Chat
 **Mode:** Ask
 
 ### Objective
@@ -223,10 +223,10 @@ Not applicable. This was an architecture documentation phase; no application cod
 
 ## AI-004: .NET Solution and Project Scaffolding
 
-**Date:** 26 December 2026  
-**Project:** AuditLogService  
-**Phase:** Solution and Project Scaffolding  
-**AI Tool:** GitHub Copilot Chat  
+**Date:** 26 December 2026
+**Project:** AuditLogService
+**Phase:** Solution and Project Scaffolding
+**AI Tool:** GitHub Copilot Chat
 **Mode:** Ask
 
 ### Objective
@@ -302,10 +302,10 @@ These were template-generated xUnit tests only. No AuditLogService business func
 
 ## AI-005: Scenario A Domain Design and Audit Event Contract Refinement
 
-**Date:** 26 December 2026  
-**Project:** AuditLogService  
-**Phase:** Core Domain Design — Scenario A  
-**AI Tool:** GitHub Copilot Chat  
+**Date:** 26 December 2026
+**Project:** AuditLogService
+**Phase:** Core Domain Design — Scenario A
+**AI Tool:** GitHub Copilot Chat
 **Mode:** Ask
 
 ### Objective
@@ -373,46 +373,7 @@ Not applicable. This was a design and documentation phase. No application code o
 
 ### Related Git Commit
 
-Pending – update this field after the documentation changes are committed and pushed.
-
----
-
-# 6. Future AI-Assisted Activities
-
-Add a new entry whenever a significant AI-assisted activity is performed.
-
-Examples include:
-
-- Domain entity implementation.
-- Domain unit test generation and review.
-- Application use-case implementation.
-- Repository and persistence implementation.
-- PostgreSQL and EF Core integration.
-- API controller implementation.
-- Hash-chain generation and verification.
-- Integration testing.
-- Security review.
-- Scenario B implementation.
-- Scenario C clarification and design.
-- Build, debugging, and performance improvements.
-
-For every entry, record the actual AI interaction, the files affected, the human review performed, and the real validation results.
-
-Do not claim that a test passed unless it was actually executed and its result was observed.
-
-Do not claim that AI-generated code was accepted without reviewing the resulting changes.
-
-Do not use a planned Git commit as evidence of a completed commit. Update commit references only after the commit has actually been created.
-
----
-
-# 7. Assessment Integrity Statement
-
-This log is intended to provide a transparent record of AI assistance throughout the AuditLogService assessment.
-
-AI tools are used as engineering assistants. Requirements interpretation, design decisions, code review, validation, and final acceptance remain subject to human judgement.
-
-The final deliverable must reflect the actual work performed, including AI contributions, human modifications, rejected suggestions, and validation evidence.
+`6c856f3` – `docs: record domain contract decisions and AI usage`
 
 ---
 
@@ -450,15 +411,15 @@ Source code reviewed against the approved design.
 
 ### Related Git Commit
 
-Pending.
+`712c45e` – `feat: implement immutable audit event domain entity`
 
 ---
 
 ## AI-007: Application Layer Append Audit Event Use Case
 
-**Date:** 26 December 2026\
-**Project:** AuditLogService\
-**Phase:** Application Layer Implementation — Scenario A\
+**Date:** 26 December 2026
+**Project:** AuditLogService
+**Phase:** Application Layer Implementation — Scenario A
 **AI Tool:** GitHub Copilot Chat
 
 ### Objective
@@ -498,4 +459,112 @@ The implementation was reviewed and approved after inspection of the source code
 
 ### Related Git Commit
 
-Pending — no commit was created during this activity.
+`62a6da7` – `feat: implement audit event append use case`
+
+---
+
+## AI-008: PostgreSQL Persistence and Integration Testing
+
+**Date:** 26 December 2026
+**Project:** AuditLogService
+**Phase:** Infrastructure Layer Implementation — Scenario A
+**AI Tool:** GitHub Copilot Chat
+
+### Objective
+
+Implement PostgreSQL persistence for audit events using EF Core and Npgsql, including database configuration, an initial migration, and PostgreSQL integration tests.
+
+### Prompt Summary
+
+Copilot was first asked to propose an Infrastructure persistence design. After reviewing and approving the design, bounded Agent-mode implementation was requested for the persistence entity, EF Core configuration, DbContext, appender, design-time factory, migration, and integration tests. This is a summary, not a verbatim prompt transcript.
+
+### AI Contribution
+
+- Implemented `AuditEventRecord` and its EF Core configuration.
+- Implemented `AuditLogDbContext` and `AuditEventAppender`.
+- Added a design-time DbContext factory.
+- Added the `InitialAuditEvents` migration and model snapshot.
+- Added a PostgreSQL integration-test fixture and appender tests.
+- Configured the `audit_events` table with a UUID primary key, required event fields, optional JSONB payload, UTC timestamp storage, and database check constraints.
+- Kept API dependency injection, startup migration, hash-chain implementation, and query functionality outside this implementation scope.
+
+### Files Created
+
+- `src/AuditLog.Infrastructure/Persistence/AuditEventAppender.cs`
+- `src/AuditLog.Infrastructure/Persistence/AuditLogDbContext.cs`
+- `src/AuditLog.Infrastructure/Persistence/AuditLogDbContextFactory.cs`
+- `src/AuditLog.Infrastructure/Persistence/Configurations/AuditEventRecordConfiguration.cs`
+- `src/AuditLog.Infrastructure/Persistence/Entities/AuditEventRecord.cs`
+- `src/AuditLog.Infrastructure/Persistence/Migrations/20261226153846_InitialAuditEvents.cs`
+- `src/AuditLog.Infrastructure/Persistence/Migrations/20261226153846_InitialAuditEvents.Designer.cs`
+- `src/AuditLog.Infrastructure/Persistence/Migrations/AuditLogDbContextModelSnapshot.cs`
+- `tests/AuditLog.IntegrationTests/Persistence/AuditEventAppenderTests.cs`
+- `tests/AuditLog.IntegrationTests/Persistence/PostgreSqlTestDatabaseFixture.cs`
+
+### Files Modified
+
+- `src/AuditLog.Infrastructure/AuditLog.Infrastructure.csproj`
+
+### Human Review and Correction
+
+The generated implementation and migration were reviewed against the approved design.
+
+The first full integration-test run had one failure in the database-unavailable test. Investigation showed that EF Core wrapped the underlying `NpgsqlException` in an `InvalidOperationException`. Copilot proposed updating the test assertion to traverse the inner-exception chain and verify that an `NpgsqlException` was present. The test-only correction was reviewed and accepted. No production-code workaround was introduced.
+
+### Validation Performed
+
+- Solution build: succeeded with 0 warnings and 0 errors.
+- Unit tests: 34 passed.
+- PostgreSQL integration tests: 7 passed.
+- Full solution test run: **41 passed, 0 failed, 0 skipped**.
+- Integration tests used the dedicated PostgreSQL database `auditlog_test`.
+- The integration-test fixture applied the EF Core migration to the test database.
+
+### Known Limitations
+
+- Hash-chain generation and concurrency coordination are not implemented in this phase.
+- API dependency injection and application startup migration are not implemented.
+- Integration tests currently use a configured local PostgreSQL test database.
+
+### Related Git Commit
+
+Pending — commit to be recorded after the implementation and AI usage log are staged and committed.
+
+---
+
+# 6. Future AI-Assisted Activities
+
+Add a new entry whenever a significant AI-assisted activity is performed.
+
+Examples include:
+
+- Domain entity implementation.
+- Domain unit test generation and review.
+- Application use-case implementation.
+- Repository and persistence implementation.
+- PostgreSQL and EF Core integration.
+- API controller implementation.
+- Hash-chain generation and verification.
+- Integration testing.
+- Security review.
+- Scenario B implementation.
+- Scenario C clarification and design.
+- Build, debugging, and performance improvements.
+
+For every entry, record the actual AI interaction, the files affected, the human review performed, and the real validation results.
+
+Do not claim that a test passed unless it was actually executed and its result was observed.
+
+Do not claim that AI-generated code was accepted without reviewing the resulting changes.
+
+Do not use a planned Git commit as evidence of a completed commit. Update commit references only after the commit has actually been created.
+
+---
+
+# 7. Assessment Integrity Statement
+
+This log is intended to provide a transparent record of AI assistance throughout the AuditLogService assessment.
+
+AI tools are used as engineering assistants. Requirements interpretation, design decisions, code review, validation, and final acceptance remain subject to human judgement.
+
+The final deliverable must reflect the actual work performed, including AI contributions, human modifications, rejected suggestions, and validation evidence.
