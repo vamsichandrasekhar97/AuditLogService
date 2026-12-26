@@ -451,3 +451,51 @@ Source code reviewed against the approved design.
 ### Related Git Commit
 
 Pending.
+
+---
+
+## AI-007: Application Layer Append Audit Event Use Case
+
+**Date:** 26 December 2026\
+**Project:** AuditLogService\
+**Phase:** Application Layer Implementation — Scenario A\
+**AI Tool:** GitHub Copilot Chat
+
+### Objective
+
+Design and implement the Application-layer append audit event use case.
+
+### Prompt Summary
+
+The interaction requested a design proposal for the append use case, followed by implementation after the design was approved. This is a summary of the instructions, not a verbatim prompt transcript.
+
+### AI Contribution
+
+- Implemented `AppendAuditEventCommand`, `AppendAuditEventResult`, `IAuditEventAppender`, and `AppendAuditEventUseCase`.
+- Application generates the event ID with `Guid.NewGuid()` and obtains the UTC acceptance timestamp through the injected `TimeProvider.GetUtcNow()`.
+- The use case creates the Domain entity through `AuditEvent.Create(...)`, leaving Domain validation authoritative.
+- Persistence is delegated through the Application-owned, write-only `IAuditEventAppender`.
+- Cancellation and persistence exceptions propagate; no retries or idempotency behavior were added.
+- `ActorId` remains a provisional command input pending the authentication and authorization design.
+- No Infrastructure, database, API, hashing, or DI registration was implemented.
+
+### Files Created
+
+- `src/AuditLog.Application/AuditEvents/Append/AppendAuditEventCommand.cs`
+- `src/AuditLog.Application/AuditEvents/Append/AppendAuditEventResult.cs`
+- `src/AuditLog.Application/AuditEvents/Append/IAuditEventAppender.cs`
+- `src/AuditLog.Application/AuditEvents/Append/AppendAuditEventUseCase.cs`
+- `tests/AuditLog.UnitTests/Application/AuditEvents/Append/AppendAuditEventUseCaseTests.cs`
+
+### Human Review
+
+The implementation was reviewed and approved after inspection of the source code and tests.
+
+### Validation Performed
+
+- Build: `dotnet build AuditLogService.sln --no-restore -p:SuppressImplicitGitSourceLink=true` — succeeded, 0 warnings, 0 errors.
+- Tests: `dotnet test AuditLogService.sln --no-build -p:SuppressImplicitGitSourceLink=true` — 35 passed (34 unit tests and 1 integration test), 0 failed.
+
+### Related Git Commit
+
+Pending — no commit was created during this activity.
