@@ -133,3 +133,55 @@ Not applicable – documentation-only activity.
 ### Related Git Commit
 
 Pending.
+
+---
+
+### AI-003: Architecture Design and Review
+
+**Date:** 26 December 2026
+
+**AI Tool:** GitHub Copilot Chat
+
+**Mode:** Ask
+
+**Task:** Architecture design and consistency review for AuditLogService.
+
+**Prompt Summary:**
+Asked GitHub Copilot to analyse the existing repository instructions and requirements document and prepare a proposed architecture for the AuditLogService. The analysis covered layered architecture, project responsibilities, dependency boundaries, API design, audit event data model, SHA-256 hash-chain integrity, PostgreSQL and Entity Framework Core integration, security, testing, and implementation planning. It also considered Scenario B requirements and identified Scenario C as requiring further business clarification.
+
+**AI Contribution:**
+
+- Proposed a layered architecture with separate API, Application, Domain, and Infrastructure projects.
+- Defined project responsibilities and dependency boundaries.
+- Proposed Scenario A API endpoints and audit event structure.
+- Analysed hash-chain integrity, canonical serialization, concurrency, and transaction handling.
+- Identified architectural considerations for retention, archival, redaction, and export.
+- Prepared an Architecture Decision Register (ADR-01 to ADR-16).
+- Identified implementation gates and recommended development sequence.
+
+**Files Created/Updated:**
+
+- `docs/architecture.md`
+- `docs/architecture-decisions.md`
+
+**Human Review:**
+Reviewed the generated architecture against `docs/requirements.md` and `.github/copilot-instructions.md`. Checked requirement ID consistency, dependency boundaries, hash-chain considerations, and unresolved business requirements.
+
+**Accepted / Modified / Rejected:**
+
+- Accepted the proposed layered architecture and project responsibilities as the architecture baseline.
+- Reviewed and formatted the architecture documentation into structured sections and tables.
+- Retained unresolved decisions as open items instead of treating assumptions as confirmed requirements.
+- No AI-generated design decision was accepted without human review.
+
+**Validation:**
+
+- Verified requirement IDs against the requirements document.
+- Reviewed project dependency boundaries.
+- Reviewed append-only behaviour and hash-chain integrity considerations.
+- Checked that Scenario B and Scenario C unresolved requirements were documented.
+- Confirmed that no implementation or automated testing was claimed during this documentation phase.
+
+**Test Results:** Not applicable. This was an architecture documentation phase; no application code or automated tests were executed.
+
+**Git Commit:** To be updated after committing and pushing the architecture documentation.
