@@ -1,24 +1,27 @@
 # AuditLogService — Reviewed Architecture Design
 
-| Document detail       | Description                                                                   |
-| --------------------- | ----------------------------------------------------------------------------- |
-| Status                | Proposed architecture baseline for review                                     |
-| Basis                 | Current Software Requirements Specification (SRS) and repository instructions |
-| Implementation status | No files or projects have been modified or created as part of this design     |
+| Document detail          | Description                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| Status                   | Proposed architecture baseline for review                                        |
+| Basis                    | Current Software Requirements Specification (SRS) and repository instructions    |
+| Implementation status    | Solution scaffolding completed; application functionality is not yet implemented |
+| Parent decision document | `docs/architecture-decisions.md`                                                 |
 
 ## Design labels
 
 - **Confirmed:** Stated in the SRS or repository instructions.
-- **Recommendation:** An architectural proposal, not an approved business requirement.
+- **Accepted project-level assumption:** An initial technical or domain decision accepted for this assessment, but not necessarily a stakeholder-confirmed business requirement.
+- **Recommendation:** A proposed technical direction, not an approved business requirement.
 - **Open decision:** Requires clarification or approval before the affected contract or behavior is finalized.
 
 ## Review findings and corrections
 
-- The SRS identifiers referenced in the prior design are valid. The SRS contains the namespaces and ranges listed in the identifier inventory below; no invented or mismatched requirement ID was found.
-- The dependency diagram and project descriptions are consistent, with one important boundary made explicit here: `AuditLog.Api` may reference Infrastructure to compose dependency injection at startup, but controllers and Application use cases must not depend on Infrastructure types.
+- The SRS identifiers referenced in this design are based on the requirements document.
+- The dependency diagram and project descriptions are consistent. `AuditLog.Api` may reference Infrastructure to compose dependency injection at startup, but controllers and Application use cases must not depend on Infrastructure types.
 - Application-level append-only behavior is distinguished from database-level protection. The former constrains supported service operations; it does not prevent sufficiently privileged database users from modifying records.
 - The chain proposal explicitly treats serialization, ordering, concurrency, transaction boundaries, retries, and idempotency as interdependent decisions rather than settled behavior.
 - Scenario B policies remain unresolved. Scenario C remains a business-clarification task, not a feature design.
+- The initial Scenario A event-field assumptions are recorded in ADR-17. Hash canonicalization and idempotency remain unresolved under ADR-18 and ADR-19.
 
 ## SRS identifier inventory checked
 
@@ -58,21 +61,20 @@ The design supports these confirmed assessment capabilities:
 
 The repository also specifies .NET 10, ASP.NET Core, PostgreSQL, EF Core, SHA-256, xUnit, layered architecture, dependency injection, asynchronous I/O, input validation, structured logging, transactions where atomicity is required, deterministic hashing, attention to concurrent writes, protection of sensitive information, and meaningful tests.
 
-The SRS leaves event details, chain scope, API contracts, operational targets, Scenario B policies, and Scenario C requirements unresolved. This design does not fill those gaps with business assumptions.
+The SRS leaves event details, chain scope, API contracts, operational targets, Scenario B policies, and Scenario C requirements unresolved. This design distinguishes accepted initial project-level assumptions from those unresolved business and technical decisions.
 
 ## 2. Proposed architecture
 
-Mermaid diagram
-
+```mermaid
 flowchart TB
-Client[API consumers]
-Api[AuditLog.Api<br/>HTTP, validation, serialization]
-App[AuditLog.Application<br/>Use cases, ports, orchestration]
-Domain[AuditLog.Domain<br/>Audit event and chain rules]
-Infra[AuditLog.Infrastructure<br/>EF Core, PostgreSQL, hashing adapters]
-DB[(PostgreSQL)]
-Unit[AuditLog.UnitTests]
-Integration[AuditLog.IntegrationTests]
+    Client[API consumers]
+    Api[AuditLog.Api<br/>Controllers, validation, serialization]
+    App[AuditLog.Application<br/>Use cases, ports, orchestration]
+    Domain[AuditLog.Domain<br/>Audit event and chain rules]
+    Infra[AuditLog.Infrastructure<br/>EF Core, PostgreSQL, hashing adapters]
+    DB[(PostgreSQL)]
+    Unit[AuditLog.UnitTests]
+    Integration[AuditLog.IntegrationTests]
 
     Client --> Api
     Api --> App
@@ -86,6 +88,7 @@ Integration[AuditLog.IntegrationTests]
     Integration --> Api
     Integration --> Infra
     Integration --> DB
+```
 
 ### Project responsibilities and allowed dependencies
 
@@ -94,21 +97,23 @@ Integration[AuditLog.IntegrationTests]
 | `AuditLog.Domain`           | Audit-event and chain concepts, domain invariants, and hash-input rules once approved.                                             | .NET base libraries. No project-layer dependencies.                                                  |
 | `AuditLog.Application`      | Use cases for append, query, pagination, and verification; orchestration; request/result models; interfaces required by use cases. | `AuditLog.Domain`.                                                                                   |
 | `AuditLog.Infrastructure`   | PostgreSQL persistence, EF Core mappings and migrations, transaction mechanics, and implementations of Application interfaces.     | `AuditLog.Application`, `AuditLog.Domain`, EF Core/Npgsql.                                           |
-| `AuditLog.Api`              | HTTP endpoints, transport validation, serialization, error mapping, and application composition.                                   | `AuditLog.Application`; `AuditLog.Infrastructure` only to register adapters in the composition root. |
+| `AuditLog.Api`              | HTTP controllers, transport validation, serialization, error mapping, and application composition.                                 | `AuditLog.Application`; `AuditLog.Infrastructure` only to register adapters in the composition root. |
 | `AuditLog.UnitTests`        | Unit tests for Domain and Application.                                                                                             | `AuditLog.Domain`, `AuditLog.Application`.                                                           |
 | `AuditLog.IntegrationTests` | API and persistence integration tests, including PostgreSQL behavior.                                                              | API, Infrastructure, and test dependencies.                                                          |
 
-Controllers and Application use cases must not depend on Infrastructure or EF Core. The API project’s Infrastructure reference is an assembly-level dependency for startup composition only; it is not permission for endpoint handlers to use repositories, DbContext, or Infrastructure entities directly. Infrastructure implements Application-defined ports, preserving inward dependency direction.
+Controllers and Application use cases must not depend on Infrastructure or EF Core. The API project's Infrastructure reference is an assembly-level dependency for startup composition only; it is not permission for controller actions or Application handlers to use repositories, DbContext, or Infrastructure entities directly.
+
+Infrastructure implements Application-defined ports, preserving inward dependency direction.
 
 ### Proposed solution folder structure
 
-This is a proposal, not a created solution:
+The following is the proposed organizational structure. The solution projects have been scaffolded; these internal folders are organizational suggestions, not additional requirements.
 
 ```text
 AuditLogService.sln
 src/
   AuditLog.Api/
-    Endpoints/
+    Controllers/
     Contracts/
     Middleware/
     DependencyInjection/
@@ -158,27 +163,80 @@ The API should not expose update or delete operations for audit records. Error r
 
 **Verification mode:** A synchronous response is simpler. If approved log sizes or response-time requirements make this unsuitable, an asynchronous operation resource could be evaluated. The SRS does not require background verification or an operation-status endpoint.
 
-## 4. Audit event model
+The proposed verification route uses POST because verification may eventually require a structured request body. This is a proposed API design, not an approved requirement.
 
-### Candidate business schema
+## 4. Audit Event Model — Initial Scenario A Contract
 
-The SRS proposes the following fields but does not approve their details. They remain subject to stakeholder approval (`FR-A06`).
+**Status:** Initial project-level assumptions accepted; subject to future stakeholder clarification.
 
-| Candidate field | Purpose                                                  | Open questions                                                                |
-| --------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `event_id`      | Identify an audit event.                                 | Format, uniqueness boundary, and generating party.                            |
-| `event_type`    | Describe the kind of event.                              | Vocabulary and versioning.                                                    |
-| `actor_id`      | Identify the person or system associated with the event. | Identity source, representation, and treatment of system or anonymous actors. |
-| `resource_type` | Identify the resource category.                          | Vocabulary and extensibility.                                                 |
-| `resource_id`   | Identify the affected resource.                          | Format and sensitivity.                                                       |
-| `payload`       | Carry structured, event-specific data.                   | Schema, allowed contents, limits, and redaction rules.                        |
-| `timestamp`     | Record event time.                                       | Caller/service authority, precision, representation, and clock-skew handling. |
+The initial Scenario A domain model uses an immutable `AuditEvent` entity. The following contract provides a working baseline for implementation without claiming that all field semantics were explicitly specified in the original SRS.
 
-These are proposed fields—not confirmed business requirements. The SRS does not establish a tenant field, correlation ID, client IP, or other additional field.
+### Initial event fields
 
-**Recommendation:** Separate the approved event data from technical chain metadata. Possible chain metadata includes chain identity, position, previous hash, current hash, and hash-format version. Those fields are not yet part of the approved event contract. The exact chain identity depends on the still-open chain scope.
+| Field          | Required | Initial representation | Description                                 |
+| -------------- | -------- | ---------------------- | ------------------------------------------- |
+| `EventId`      | Yes      | `Guid`                 | Service-generated event identifier.         |
+| `EventType`    | Yes      | `string`               | Non-empty event type.                       |
+| `ActorId`      | Yes      | `string`               | Opaque identifier of the responsible actor. |
+| `ResourceType` | No       | `string?`              | Type of the affected resource.              |
+| `ResourceId`   | No       | `string?`              | Identifier of the affected resource.        |
+| `Payload`      | No       | Structured JSON object | Event-specific information.                 |
+| `Timestamp`    | Yes      | `DateTimeOffset`       | Service-generated UTC acceptance timestamp. |
 
-A PostgreSQL `jsonb` payload is one possible storage choice, but must not silently define hash serialization or permitted payload contents. Payload query needs, sensitivity, and schema evolution remain open.
+### Domain invariants
+
+1. An accepted event must have an `EventId`.
+2. `EventType` must contain a non-whitespace value.
+3. `ActorId` must contain a non-whitespace value.
+4. System-originated events must identify an explicit system principal.
+5. `ResourceType` and `ResourceId` must either both be present or both be absent.
+6. `Payload` is optional and, when supplied, must represent a JSON object.
+7. `Timestamp` must represent a UTC service acceptance time.
+8. An accepted event is immutable and must not expose ordinary modification or deletion operations.
+
+### Timestamp semantics
+
+The initial timestamp records when the audit service accepts the event. It does not necessarily represent the time when the underlying business action occurred.
+
+### Payload and sensitive data
+
+Payload is optional. Its concrete representation must preserve structured JSON semantics and avoid unintended mutation after event creation.
+
+Sensitive-data restrictions and permitted payload contents must follow `SEC-A03`. The initial implementation must not assume that arbitrary client-provided data is safe to persist.
+
+The in-memory representation and ownership strategy must be reviewed during implementation. For example, a JSON representation must not allow callers to mutate an already accepted event through a shared mutable object.
+
+### Hash-chain boundary
+
+The event contract provides the immutable data that may be used for hash generation.
+
+The exact canonical hash input is not finalized. Before persistent hash generation is implemented, the project must approve canonical serialization, null handling, timestamp precision, encoding, payload normalization, and hash versioning.
+
+The following decisions also remain open:
+
+- Chain scope.
+- Genesis hash.
+- Event ordering.
+- Concurrent append strategy.
+- Verification scope.
+
+### Layer responsibilities
+
+| Layer          | Responsibility                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| Domain         | `AuditEvent` representation and approved event invariants.                                        |
+| Application    | Append and verification use-case orchestration through interfaces.                                |
+| Infrastructure | Persistence, PostgreSQL transactions, concurrency controls, and technical hashing implementation. |
+
+Application must not depend on EF Core or manage EF Core transactions directly. Once the chain design is approved, event insertion and chain-head advancement must be atomic at the Infrastructure persistence boundary.
+
+### Deferred decisions
+
+Idempotency, system principal naming, detailed payload restrictions, canonical hash serialization, and hash-chain persistence design remain separate decisions.
+
+**Related decisions:** ADR-17, ADR-18, ADR-19.
+
+**Related requirements:** `FR-A01`, `FR-A04`, `FR-A05`, `FR-A06`, `SEC-A01`, `SEC-A02`, `SEC-A03`, `SEC-A04`, `SEC-A05`, `EDGE-A02`, `NFR-A01`, `NFR-A02`, and `INT-X01`.
 
 ## 5. SHA-256 chain, consistency, and threat model
 
@@ -231,6 +289,8 @@ The event insert and chain-head advancement must not be independently committed.
 A timeout can leave the caller uncertain whether a write committed. Retrying blindly can duplicate an event if the first transaction succeeded.
 
 **Blocking decision:** Define duplicate-submission and idempotency behavior before finalizing append semantics. Retry known transient database failures only under the approved semantics, and do not return success after a failed or uncertain commit.
+
+See ADR-19.
 
 ### Verification
 
@@ -296,7 +356,7 @@ This design does not define regulator roles, permissions, endpoints, reports, re
 
 ### Error handling and dependency injection
 
-- Keep endpoint handlers thin and delegate to Application use cases.
+- Keep controller actions thin and delegate to Application use cases.
 - Register Infrastructure implementations at the API composition root.
 - Distinguish invalid requests, conflicts, verification failures, and unexpected infrastructure failures once the API contract is approved.
 - Propagate cancellation and I/O asynchronously.
@@ -334,13 +394,13 @@ PostgreSQL-specific locking and isolation behavior should be tested against Post
 | ID     | Decision                          | Alternatives and trade-offs                                                                                                                     | Status                                                                                                                           |
 | ------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | ADR-01 | Layering and dependency direction | Direct cross-project dependencies are simpler initially but increase coupling; inward dependencies preserve isolation and testability.          | Recommendation: Use the dependency rules in Section 2.                                                                           |
-| ADR-02 | Event contract                    | Approve the candidate fields, revise them, or define another schema. Additional fields increase context but also privacy and validation burden. | Stakeholder approval required (`FR-A06`).                                                                                        |
+| ADR-02 | Event contract                    | Approve the candidate fields, revise them, or define another schema. Additional fields increase context but also privacy and validation burden. | Initial project-level assumptions recorded in ADR-17; stakeholder confirmation remains open (`FR-A06`).                          |
 | ADR-03 | Payload representation            | `jsonb` is flexible and queryable; rigid fields are more constrained; arbitrary payloads complicate validation and canonicalization.            | Open: Approve payload structure, versioning, and query needs.                                                                    |
-| ADR-04 | Timestamp authority               | Caller time may reflect source occurrence but may be inaccurate; service time is controlled but may not represent source time.                  | Stakeholder approval required.                                                                                                   |
+| ADR-04 | Timestamp authority               | Caller time may reflect source occurrence but may be inaccurate; service time is controlled but may not represent source time.                  | Initial project-level assumption recorded in ADR-17; stakeholder confirmation remains open.                                      |
 | ADR-05 | Chain scope                       | Global chain is simpler to order but contended; partitioned chains reduce contention but require partition and verification rules.              | Stakeholder approval required (`SEC-A05`, `REC-02`).                                                                             |
-| ADR-06 | Canonical hash format             | Ad hoc serialization is fragile; a versioned canonical envelope is stable but must be specified and tested.                                     | Recommendation: Version the format; approve before persisted data relies on it (`SEC-A04`, `REC-01`).                            |
+| ADR-06 | Canonical hash format             | Ad hoc serialization is fragile; a versioned canonical envelope is stable but must be specified and tested.                                     | Proposed direction; exact format remains open under ADR-18 (`SEC-A04`, `REC-01`).                                                |
 | ADR-07 | Chain coordination                | Locking serializes writes; optimistic concurrency may require retries; stronger isolation has different contention costs.                       | Recommendation: Evaluate chain-head locking in one transaction; decide after scope/workload clarification (`NFR-A02`, `REC-03`). |
-| ADR-08 | Retry and idempotency             | Blind retries risk duplicates; idempotency changes the request contract; surfacing uncertain outcomes requires caller reconciliation.           | Stakeholder approval required before append contract is finalized.                                                               |
+| ADR-08 | Retry and idempotency             | Blind retries risk duplicates; idempotency changes the request contract; surfacing uncertain outcomes requires caller reconciliation.           | Open decision under ADR-19; append contract is not finalized.                                                                    |
 | ADR-09 | Pagination                        | Offset pagination is familiar but may shift during appends; cursor pagination can be stable but adds token and ordering complexity.             | Open: Approve pagination contract (`FR-A03`).                                                                                    |
 | ADR-10 | Verification mode                 | Synchronous verification is simpler; long-running verification needs operation lifecycle and state.                                             | Open: Decide scope and response-time expectations.                                                                               |
 | ADR-11 | Trusted checkpoints               | Internal chain is simpler but weaker against full database rewrite; external checkpoints add trust and operational dependencies.                | Recommendation: Evaluate only if the threat model requires it (`REC-04`).                                                        |
@@ -349,17 +409,31 @@ PostgreSQL-specific locking and isolation behavior should be tested against Post
 | ADR-14 | Migration operations              | Startup migrations are convenient but blur deployment privilege and failure behavior; controlled deployment migrations add operational steps.   | Recommendation: Use an explicit reviewed process; operations ownership remains open (`OPS-R04`).                                 |
 | ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                      |
 | ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                   |
+| ADR-17 | Initial Audit Event Contract      | Required fields and service-generated values provide a consistent baseline; final business confirmation may require revisions.                  | Accepted — Initial project-level assumptions; stakeholder confirmation remains open.                                             |
+| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Proposed — Not approved for implementation.                                                                                      |
+| ADR-19 | Event idempotency                 | Idempotency keys can prevent duplicate effects but introduce request-contract and retention considerations.                                     | Proposed — Open decision.                                                                                                        |
+
+For the detailed rationale, alternatives, and decision history, refer to `docs/architecture-decisions.md`.
 
 ## 12. Implementation gates and remaining open decisions
 
-| Gate                             | Decision required before proceeding                                                                      |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 1. Append/persistence contracts  | Approve event fields, timestamp rules, payload constraints, and duplicate/retry semantics.               |
-| 2. Chain persistence             | Approve chain scope, canonical hash envelope, initialization, ordering, and verification semantics.      |
-| 3. Query endpoints               | Approve filters, ordering, pagination style, and size limits.                                            |
-| 4. Scenario B implementation     | Approve retention, archival, redaction, and export policies, including integrity behavior.               |
-| 5. Access-control implementation | Approve identity, authorization, and sensitive-data policies.                                            |
-| 6. Scenario C implementation     | Clarify the business requirement and applicable obligations.                                             |
-| 7. Operational acceptance        | Define workload, availability, recovery, migration, backup/restore, health, and monitoring expectations. |
+| Gate                             | Decision required before proceeding                                                                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Append/persistence contracts  | Use the initial ADR-17 assumptions as the implementation baseline; resolve remaining stakeholder questions, payload constraints, and duplicate/retry semantics before finalizing the external contract. |
+| 2. Chain persistence             | Approve chain scope, canonical hash envelope, initialization, ordering, and verification semantics.                                                                                                     |
+| 3. Query endpoints               | Approve filters, ordering, pagination style, and size limits.                                                                                                                                           |
+| 4. Scenario B implementation     | Approve retention, archival, redaction, and export policies, including integrity behavior.                                                                                                              |
+| 5. Access-control implementation | Approve identity, authorization, and sensitive-data policies.                                                                                                                                           |
+| 6. Scenario C implementation     | Clarify the business requirement and applicable obligations.                                                                                                                                            |
+| 7. Operational acceptance        | Define workload, availability, recovery, migration, backup/restore, health, and monitoring expectations.                                                                                                |
 
 Until the relevant gate is satisfied, the associated architecture choice remains a recommendation or open decision—not a confirmed requirement.
+
+## 13. Relationship to other documents
+
+| Document                         | Responsibility                                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/requirements.md`           | Defines assessment scope, requirements, acceptance criteria, and unresolved business questions.                                         |
+| `docs/architecture.md`           | Describes the proposed architecture, project boundaries, data model, API proposals, integrity strategy, security, and testing approach. |
+| `docs/architecture-decisions.md` | Records architectural decisions, alternatives, trade-offs, implementation gates, and decision status.                                   |
+| `docs/ai-usage-log.md`           | Records actual AI-assisted work, human review, changes accepted or rejected, and validation evidence.                                   |

@@ -1,23 +1,46 @@
 # AI Usage Log – AuditLogService
 
-## Purpose
+## 1. Purpose
 
-This document records actual AI-assisted engineering activities performed during the assessment. Entries must reflect real interactions and validations.
+This document records actual AI-assisted engineering activities performed during the AuditLogService assessment.
 
-## AI Tools
+The objective is to maintain transparency about how AI tools were used during requirements analysis, architecture design, implementation planning, coding, testing, and documentation.
 
-- GitHub Copilot Chat in Visual Studio Code
+All entries must reflect actual interactions, human decisions, file changes, and validation results. AI-generated suggestions must not be represented as automatically accepted or verified.
 
-## Development Entries
+## 2. AI Tools
 
-### Entry Template
+- GitHub Copilot Chat in Visual Studio Code.
+- Chat mode used where applicable: Ask, Agent, or Edit.
+
+## 3. AI Usage and Human Accountability
+
+AI assistance is used to support engineering activities, including requirements analysis, architecture design, implementation planning, code generation, test generation, debugging, and documentation.
+
+The project owner remains responsible for:
+
+- Reviewing AI-generated recommendations and code.
+- Checking alignment with requirements and architecture.
+- Identifying incorrect, incomplete, insecure, or unnecessary suggestions.
+- Accepting, modifying, or rejecting AI-generated changes.
+- Running appropriate builds, tests, and other validation.
+- Maintaining accurate records of AI contributions and engineering decisions.
+- Ensuring that the final implementation is understandable and maintainable.
+
+AI-generated output is treated as a proposal until it has been reviewed and validated.
+
+**Prompt evidence:** The prompt descriptions in this document are summaries of the interactions, not guaranteed verbatim transcripts. Original Copilot conversations should be retained separately when exact prompt evidence is required for assessment.
+
+## 4. Development Entry Template
+
+Use the following structure for each significant AI-assisted engineering activity.
 
 **Entry ID:**  
 **Date:**  
 **Task / Feature:**  
-**AI Tool:** GitHub Copilot  
+**AI Tool:**  
 **Mode:** Ask / Agent / Edit  
-**Actual Prompt:**  
+**Actual Prompt or Prompt Summary:**  
 **AI Contribution:**  
 **Files Created or Modified:**  
 **Human Review:**  
@@ -29,11 +52,7 @@ This document records actual AI-assisted engineering activities performed during
 
 ---
 
-## Development Log
-
-Add one entry for each significant engineering activity.
-
-Do not fabricate prompts, AI contributions, file changes, test results or commit identifiers.
+# 5. Development Log
 
 ## AI-001: Initial SRS Generation
 
@@ -49,11 +68,11 @@ Generate the initial Software Requirements Specification (SRS) based on the Audi
 
 ### Prompt / Instruction
 
-Used the SRS generation prompt provided during the project requirements phase. Asked Copilot to analyze the assessment scenarios and prepare a structured SRS, keeping unclear requirements and business decisions identifiable.
+Used the SRS generation prompt provided during the project requirements phase. Asked Copilot to analyse the assessment scenarios and prepare a structured SRS, keeping unclear requirements and business decisions identifiable.
 
 ### AI Contribution
 
-Generated the initial SRS covering the assessment scenarios, functional requirements, non-functional requirements, security considerations, acceptance criteria and open questions.
+Generated the initial SRS covering the assessment scenarios, functional requirements, non-functional requirements, security considerations, acceptance criteria, and open questions.
 
 ### Files Created / Modified
 
@@ -77,7 +96,7 @@ Not applicable – documentation-only activity.
 
 ### Related Git Commit
 
-Pending.
+`d0f96df` – `docs: refine audit service requirements and log AI usage`
 
 ---
 
@@ -91,7 +110,7 @@ Pending.
 
 ### Objective
 
-Refine the initial SRS and improve its completeness, clarity and traceability.
+Refine the initial SRS and improve its completeness, clarity, and traceability.
 
 ### Prompt / Instruction
 
@@ -104,11 +123,11 @@ Asked Copilot to review the existing SRS critically, addressing:
 - Acceptance criteria.
 - Document quality.
 
-Explicitly instructed Copilot not to invent business requirements, remove Scenario C ambiguity, modify files or generate implementation code.
+Explicitly instructed Copilot not to invent business requirements, remove Scenario C ambiguity, modify files, or generate implementation code.
 
 ### AI Contribution
 
-Produced a revised SRS distinguishing confirmed requirements, engineering constraints, assumptions, recommendations and unresolved decisions.
+Produced a revised SRS distinguishing confirmed requirements, engineering constraints, assumptions, recommendations, and unresolved decisions.
 
 ### Files Created / Modified
 
@@ -132,24 +151,31 @@ Not applicable – documentation-only activity.
 
 ### Related Git Commit
 
-Pending.
+`d0f96df` – `docs: refine audit service requirements and log AI usage`
 
 ---
 
-### AI-003: Architecture Design and Review
+## AI-003: Architecture Design and Review
 
-**Date:** 26 December 2026
-
-**AI Tool:** GitHub Copilot Chat
-
+**Date:** 26 December 2026  
+**Project:** AuditLogService  
+**Phase:** Architecture Design  
+**AI Tool:** GitHub Copilot Chat  
 **Mode:** Ask
 
-**Task:** Architecture design and consistency review for AuditLogService.
+### Objective
 
-**Prompt Summary:**
-Asked GitHub Copilot to analyse the existing repository instructions and requirements document and prepare a proposed architecture for the AuditLogService. The analysis covered layered architecture, project responsibilities, dependency boundaries, API design, audit event data model, SHA-256 hash-chain integrity, PostgreSQL and Entity Framework Core integration, security, testing, and implementation planning. It also considered Scenario B requirements and identified Scenario C as requiring further business clarification.
+Design and review the proposed architecture for AuditLogService based on the requirements and repository instructions.
 
-**AI Contribution:**
+### Prompt Summary
+
+Asked GitHub Copilot to analyse the existing repository instructions and requirements document and prepare a proposed architecture for AuditLogService.
+
+The analysis covered layered architecture, project responsibilities, dependency boundaries, API design, audit event data model, SHA-256 hash-chain integrity, PostgreSQL and Entity Framework Core integration, security, testing, and implementation planning.
+
+It also considered Scenario B requirements and identified Scenario C as requiring further business clarification.
+
+### AI Contribution
 
 - Proposed a layered architecture with separate API, Application, Domain, and Infrastructure projects.
 - Defined project responsibilities and dependency boundaries.
@@ -159,22 +185,25 @@ Asked GitHub Copilot to analyse the existing repository instructions and require
 - Prepared an Architecture Decision Register (ADR-01 to ADR-16).
 - Identified implementation gates and recommended development sequence.
 
-**Files Created/Updated:**
+### Files Created / Modified
 
 - `docs/architecture.md`
 - `docs/architecture-decisions.md`
 
-**Human Review:**
-Reviewed the generated architecture against `docs/requirements.md` and `.github/copilot-instructions.md`. Checked requirement ID consistency, dependency boundaries, hash-chain considerations, and unresolved business requirements.
+### Human Review
 
-**Accepted / Modified / Rejected:**
+Reviewed the generated architecture against `docs/requirements.md` and `.github/copilot-instructions.md`.
+
+Checked requirement ID consistency, dependency boundaries, hash-chain considerations, and unresolved business requirements.
+
+### Accepted / Modified / Rejected
 
 - Accepted the proposed layered architecture and project responsibilities as the architecture baseline.
 - Reviewed and formatted the architecture documentation into structured sections and tables.
 - Retained unresolved decisions as open items instead of treating assumptions as confirmed requirements.
 - No AI-generated design decision was accepted without human review.
 
-**Validation:**
+### Validation Performed
 
 - Verified requirement IDs against the requirements document.
 - Reviewed project dependency boundaries.
@@ -182,26 +211,35 @@ Reviewed the generated architecture against `docs/requirements.md` and `.github/
 - Checked that Scenario B and Scenario C unresolved requirements were documented.
 - Confirmed that no implementation or automated testing was claimed during this documentation phase.
 
-**Test Results:** Not applicable. This was an architecture documentation phase; no application code or automated tests were executed.
+### Test Results
 
-**Git Commit:** To be updated after committing and pushing the architecture documentation.
+Not applicable. This was an architecture documentation phase; no application code or automated tests were executed.
+
+### Related Git Commit
+
+`d2d90cd` – `docs: add reviewed audit service architecture`
 
 ---
 
-### AI-004: .NET Solution and Project Scaffolding
+## AI-004: .NET Solution and Project Scaffolding
 
-**Date:** 26 December 2026
-
-**AI Tool:** GitHub Copilot Chat
-
+**Date:** 26 December 2026  
+**Project:** AuditLogService  
+**Phase:** Solution and Project Scaffolding  
+**AI Tool:** GitHub Copilot Chat  
 **Mode:** Ask
 
-**Task:** Plan and review the .NET solution structure and project scaffolding for AuditLogService.
+### Objective
 
-**Prompt Summary:**
-Asked GitHub Copilot to review the repository instructions, requirements, architecture, architecture decisions, and README before proposing the .NET solution and project scaffolding commands. Requested recommendations for project boundaries, project references, NuGet packages, target framework, nullable settings, and verification commands without generating or modifying application code.
+Plan and review the .NET solution structure and project scaffolding for AuditLogService.
 
-**AI Contribution:**
+### Prompt Summary
+
+Asked GitHub Copilot to review the repository instructions, requirements, architecture, architecture decisions, and README before proposing the .NET solution and project scaffolding commands.
+
+Requested recommendations for project boundaries, project references, NuGet packages, target framework, nullable settings, and verification commands without generating or modifying application code.
+
+### AI Contribution
 
 - Proposed a six-project solution structure using .NET 10.
 - Recommended project references based on the approved layered architecture.
@@ -209,7 +247,7 @@ Asked GitHub Copilot to review the repository instructions, requirements, archit
 - Provided PowerShell commands for creating the solution and projects.
 - Recommended verification steps for project references, framework settings, build, and tests.
 
-**Files Created/Updated:**
+### Files Created / Modified
 
 - `global.json`
 - `AuditLogService.sln`
@@ -220,10 +258,15 @@ Asked GitHub Copilot to review the repository instructions, requirements, archit
 - `tests/AuditLog.UnitTests/`
 - `tests/AuditLog.IntegrationTests/`
 
-**Human Review:**
-Reviewed Copilot's scaffolding plan and approved Controllers instead of Minimal APIs for the ASP.NET Core Web API. Verified the project dependency boundaries against `docs/architecture.md`. Executed the scaffolding commands manually and reviewed the generated project structure.
+### Human Review
 
-**Accepted / Modified / Rejected:**
+Reviewed Copilot's scaffolding plan and approved Controllers instead of Minimal APIs for the ASP.NET Core Web API.
+
+Verified the project dependency boundaries against `docs/architecture.md`.
+
+Executed the scaffolding commands manually and reviewed the generated project structure.
+
+### Accepted / Modified / Rejected
 
 - Accepted the six-project solution structure.
 - Approved Controllers for the API project instead of Copilot's initial Minimal API suggestion.
@@ -231,18 +274,18 @@ Reviewed Copilot's scaffolding plan and approved Controllers instead of Minimal 
 - Pinned the repository to .NET SDK 10.0.405 using `global.json`.
 - No audit business functionality was implemented during this phase.
 
-**Validation:**
+### Validation Performed
 
 - Verified all six projects were added to `AuditLogService.sln`.
 - Verified project references against the approved architecture.
 - Confirmed all six projects target `net10.0`.
 - Confirmed nullable reference types are enabled in all six projects.
 - Restored NuGet packages successfully.
-- Encountered a Source Link revision validation error because the Git repository uses SHA-256 object format.
-- Used `SuppressImplicitGitSourceLink=true` as a temporary build-only workaround without modifying project files or Git configuration.
-- Successfully built the complete solution.
+- Encountered a Source Link revision validation error because the Git repository uses the SHA-256 object format.
+- Used `SuppressImplicitGitSourceLink=true` as a temporary build-only workaround. No permanent Source Link configuration or Git object-format change was made.
+- Successfully built the complete solution using the workaround.
 
-**Test Results:**
+### Test Results
 
 - Build: Successful; all six projects compiled.
 - Unit Tests: 1 passed.
@@ -251,4 +294,122 @@ Reviewed Copilot's scaffolding plan and approved Controllers instead of Minimal 
 
 These were template-generated xUnit tests only. No AuditLogService business functionality was tested.
 
-**Git Commit:** To be updated after committing and pushing the scaffolding milestone.
+### Related Git Commit
+
+`3de82fb` – `chore: scaffold audit log service solution`
+
+---
+
+## AI-005: Scenario A Domain Design and Audit Event Contract Refinement
+
+**Date:** 26 December 2026  
+**Project:** AuditLogService  
+**Phase:** Core Domain Design — Scenario A  
+**AI Tool:** GitHub Copilot Chat  
+**Mode:** Ask
+
+### Objective
+
+Analyse and refine the Scenario A domain model and establish an initial AuditEvent contract.
+
+### Prompt Summary
+
+Asked Copilot to review repository instructions, requirements, architecture, and architecture decisions before proposing the core Domain model for Scenario A.
+
+Requested analysis of the AuditEvent entity, candidate fields, domain invariants, value objects, hash-chain responsibilities, project structure, unit-testing strategy, and requirement traceability.
+
+A follow-up prompt requested a refined contract distinguishing technically necessary characteristics, implementation recommendations, unresolved business decisions, nullable field semantics, and Domain/Application/Infrastructure responsibilities.
+
+A further prompt requested a stakeholder decision document covering all seven candidate fields, actor and resource semantics, payload, timestamp authority, event identity, duplicate submissions, and hash-input considerations.
+
+### AI Contribution
+
+- Proposed an immutable AuditEvent entity.
+- Identified seven candidate event fields.
+- Recommended a minimal primitive-based initial Domain model.
+- Distinguished Domain invariants from persistence and transaction responsibilities.
+- Identified unresolved hash-chain and idempotency decisions.
+- Produced a refined event contract proposal and stakeholder clarification questions.
+- Rechecked requirement identifiers against the SRS.
+
+### Files Created / Modified
+
+- `docs/architecture-decisions.md`
+- `docs/architecture.md`
+- `docs/ai-usage-log.md`
+
+### Human Review
+
+Reviewed the initial and refined Copilot proposals.
+
+Accepted the seven initial event-field assumptions for the assessment while preserving the distinction between project-level assumptions and original business requirements.
+
+Confirmed the layered architecture boundaries and deferred unresolved hash-chain and idempotency decisions.
+
+### Accepted / Modified / Rejected
+
+- Accepted service-generated Guid event identity as the initial project assumption.
+- Accepted non-empty EventType and ActorId as initial requirements of the project-level contract.
+- Accepted optional ResourceType and ResourceId as a pair.
+- Accepted optional structured JSON payload.
+- Accepted service-generated UTC DateTimeOffset timestamp.
+- Retained event immutability.
+- Deferred value objects until additional validation rules justify them.
+- Kept canonical hash serialization, chain scope, genesis behaviour, ordering, and concurrency unresolved.
+- Kept idempotency as a separate open decision.
+- No C# implementation or business functionality was generated in this phase.
+
+### Validation Performed
+
+- Reviewed the proposed field semantics and nullability.
+- Checked requirement traceability against `docs/requirements.md`.
+- Confirmed Application does not directly manage EF Core transactions.
+- Confirmed Infrastructure owns database transaction and concurrency implementation.
+- Preserved unresolved architecture decisions as open items.
+
+### Test Results
+
+Not applicable. This was a design and documentation phase. No application code or automated tests were added.
+
+### Related Git Commit
+
+Pending – update this field after the documentation changes are committed and pushed.
+
+---
+
+# 6. Future AI-Assisted Activities
+
+Add a new entry whenever a significant AI-assisted activity is performed.
+
+Examples include:
+
+- Domain entity implementation.
+- Domain unit test generation and review.
+- Application use-case implementation.
+- Repository and persistence implementation.
+- PostgreSQL and EF Core integration.
+- API controller implementation.
+- Hash-chain generation and verification.
+- Integration testing.
+- Security review.
+- Scenario B implementation.
+- Scenario C clarification and design.
+- Build, debugging, and performance improvements.
+
+For every entry, record the actual AI interaction, the files affected, the human review performed, and the real validation results.
+
+Do not claim that a test passed unless it was actually executed and its result was observed.
+
+Do not claim that AI-generated code was accepted without reviewing the resulting changes.
+
+Do not use a planned Git commit as evidence of a completed commit. Update commit references only after the commit has actually been created.
+
+---
+
+# 7. Assessment Integrity Statement
+
+This log is intended to provide a transparent record of AI assistance throughout the AuditLogService assessment.
+
+AI tools are used as engineering assistants. Requirements interpretation, design decisions, code review, validation, and final acceptance remain subject to human judgement.
+
+The final deliverable must reflect the actual work performed, including AI contributions, human modifications, rejected suggestions, and validation evidence.
