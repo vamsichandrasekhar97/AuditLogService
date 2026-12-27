@@ -621,6 +621,28 @@ No source code, tests, project files, database migrations, or requirements files
 
   `feat: implement infrastructure JCS canonicalizer`
 
+## AI-012 — Normalize append timestamps to microsecond precision
+
+- **Task:** Apply the approved ADR-17 timestamp precision rule to the Scenario A append use case.
+- **Date:** 27 December 2026
+- **AI tool/mode:** GitHub Copilot Chat — Agent mode.
+- **Prompt summary:** Normalize the service acceptance timestamp to UTC and truncate sub-microsecond precision before creating the Domain event; ensure the result uses the same timestamp; add focused unit tests; do not modify infrastructure or database behavior.
+- **AI contribution:** Updated `AppendAuditEventUseCase` to convert the injected `TimeProvider` timestamp to UTC and truncate ticks below one microsecond before calling `AuditEvent.Create`. The same normalized timestamp is used in the append result. Added tests for truncation and preservation of an already microsecond-aligned timestamp.
+- **Files modified:**
+  - `src/AuditLog.Application/AuditEvents/Append/AppendAuditEventUseCase.cs`
+  - `tests/AuditLog.UnitTests/Application/AuditEvents/Append/AppendAuditEventUseCaseTests.cs`
+  - `docs/ai-usage-log.md`
+- **Human review:** Pending.
+- **Scope confirmation:** No Domain, Infrastructure, API, database schema, migration, or requirements files were modified. No PostgreSQL database was accessed. No retry, idempotency, or exactly-once behavior was introduced.
+- **Validation performed:**
+  - `dotnet test .\tests\AuditLog.UnitTests\AuditLog.UnitTests.csproj -p:SuppressImplicitGitSourceLink=true --filter "FullyQualifiedName~AppendAuditEventUseCaseTests"` — passed: 8 passed, 0 failed, 0 skipped.
+  - `dotnet build .\AuditLogService.sln -p:SuppressImplicitGitSourceLink=true` — succeeded: 0 warnings, 0 errors.
+  - `git diff --check` — passed.
+- **Proposed Git commit subject:** `fix: truncate audit event timestamps to microsecond precision`
+- **Related Git Commit:**
+
+  fix: truncate audit event timestamps to microsecond precision
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.

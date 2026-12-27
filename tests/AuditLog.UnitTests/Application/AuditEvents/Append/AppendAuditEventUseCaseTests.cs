@@ -32,6 +32,39 @@ public class AppendAuditEventUseCaseTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_WithSubMicrosecondTimestamp_TruncatesBeforeCreatingEventAndReturningResult()
+    {
+        var timestampWithSubMicrosecondTicks = UtcTimestamp.AddTicks(17);
+        var expectedTimestamp = UtcTimestamp.AddTicks(10);
+        var appender = new FakeAuditEventAppender();
+        var useCase = CreateUseCase(
+            appender,
+            new FakeTimeProvider(timestampWithSubMicrosecondTicks));
+
+        var result = await useCase.ExecuteAsync(
+            new AppendAuditEventCommand("account.read", "user-123"));
+
+        var appendedEvent = Assert.IsType<AuditEvent>(appender.AppendedEvent);
+        Assert.Equal(expectedTimestamp, appendedEvent.Timestamp);
+        Assert.Equal(appendedEvent.Timestamp, result.Timestamp);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithMicrosecondAlignedTimestamp_PreservesTimestamp()
+    {
+        var alignedTimestamp = UtcTimestamp.AddTicks(30);
+        var appender = new FakeAuditEventAppender();
+        var useCase = CreateUseCase(appender, new FakeTimeProvider(alignedTimestamp));
+
+        var result = await useCase.ExecuteAsync(
+            new AppendAuditEventCommand("account.read", "user-123"));
+
+        var appendedEvent = Assert.IsType<AuditEvent>(appender.AppendedEvent);
+        Assert.Equal(alignedTimestamp, appendedEvent.Timestamp);
+        Assert.Equal(alignedTimestamp, result.Timestamp);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WithOptionalResourceAndPayload_MapsValuesAndClonesPayload()
     {
         var appender = new FakeAuditEventAppender();

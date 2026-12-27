@@ -24,7 +24,9 @@ public sealed class AppendAuditEventUseCase
         cancellationToken.ThrowIfCancellationRequested();
 
         var eventId = Guid.NewGuid();
-        var timestamp = _timeProvider.GetUtcNow();
+        var utcTimestamp = _timeProvider.GetUtcNow().ToUniversalTime();
+        var timestamp = utcTimestamp.AddTicks(
+            -(utcTimestamp.Ticks % TimeSpan.TicksPerMicrosecond));
         var auditEvent = AuditEvent.Create(
             eventId,
             command.EventType,
