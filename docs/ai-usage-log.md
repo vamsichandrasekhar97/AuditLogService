@@ -643,6 +643,28 @@ No source code, tests, project files, database migrations, or requirements files
 
   fix: truncate audit event timestamps to microsecond precision
 
+## AI-013 — PostgreSQL integration-test safety gate
+
+- **Task:** Prevent the integration-test fixture from targeting the protected `auditlog_test` database.
+- **Date:** 27 December 2026
+- **AI tool/mode:** GitHub Copilot Chat — Agent mode.
+- **Prompt summary:** Reject the protected database before connection or migration, retain existing database-name and development-database safeguards, and test the safety gate without accessing PostgreSQL.
+- **AI contribution:** Added an unconditional, case-insensitive `auditlog_test` rejection before context configuration and migration. Added an internal initialization seam to substitute the migration operation and inject an EF Core connection interceptor in focused tests. The tests cover the protected name with and without development configuration, a distinct test database, and the existing safety checks. The protected-name tests assert zero observed connection-open attempts and no migration callback; a positive-control test confirms the interceptor counts and stops an EF Core open attempt before any connection is opened.
+- **Files modified:**
+  - `tests/AuditLog.IntegrationTests/Persistence/PostgreSqlTestDatabaseFixture.cs`
+  - `tests/AuditLog.IntegrationTests/Persistence/PostgreSqlTestDatabaseFixtureSafetyTests.cs` — created.
+  - `docs/ai-usage-log.md`
+- **Human review:** Pending.
+- **Scope confirmation:** No application, schema, migration, or requirements files were modified. No PostgreSQL database was accessed and no migration was run. A separate disposable test database must still be provisioned and selected by the operator; the name checks alone cannot prove disposability.
+- **Validation performed:**
+  - `dotnet test .\tests\AuditLog.IntegrationTests\AuditLog.IntegrationTests.csproj -p:SuppressImplicitGitSourceLink=true --filter "FullyQualifiedName~PostgreSqlTestDatabaseFixtureSafetyTests"` — final run passed: 7 passed, 0 failed, 0 skipped. The tests use substituted callbacks; the positive-control open attempt is stopped by an interceptor before connection to PostgreSQL.
+  - `dotnet build .\AuditLogService.sln -p:SuppressImplicitGitSourceLink=true` — succeeded: 0 warnings, 0 errors.
+  - `git diff --check` — passed.
+- **Proposed Git commit subject:** `test: protect auditlog_test from integration migrations`
+- **Related Git Commit:**
+
+test: protect auditlog_test from integration migrations
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.

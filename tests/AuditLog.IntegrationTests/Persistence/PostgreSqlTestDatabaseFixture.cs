@@ -1,5 +1,6 @@
 using AuditLog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using Xunit;
 
@@ -12,23 +13,38 @@ public sealed class PostgreSqlTestDatabaseFixture : IAsyncLifetime
 
     private DbContextOptions<AuditLogDbContext>? _options;
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync()
     {
-        var connectionString = Environment.GetEnvironmentVariable(TestConnectionStringVariable);
+        return InitializeAsync(
+            Environment.GetEnvironmentVariable(TestConnectionStringVariable),
+            Environment.GetEnvironmentVariable(DevelopmentConnectionStringVariable),
+            static dbContext => dbContext.Database.MigrateAsync());
+    }
 
+    internal async Task InitializeAsync(
+        string? connectionString,
+        string? developmentConnectionString,
+        Func<AuditLogDbContext, Task> migrateAsync,
+        DbConnectionInterceptor? connectionInterceptor = null)
+    {
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             throw new InvalidOperationException(
                 $"Set {TestConnectionStringVariable} to a dedicated PostgreSQL test database.");
         }
 
-        EnsureDedicatedTestDatabase(connectionString);
-        _options = new DbContextOptionsBuilder<AuditLogDbContext>()
-            .UseNpgsql(connectionString)
-            .Options;
+        EnsureDedicatedTestDatabase(connectionString, developmentConnectionString);
+        var optionsBuilder = new DbContextOptionsBuilder<AuditLogDbContext>()
+            .UseNpgsql(connectionString);
+        if (connectionInterceptor is not null)
+        {
+            optionsBuilder.AddInterceptors(connectionInterceptor);
+        }
+
+        _options = optionsBuilder.Options;
 
         await using var dbContext = CreateDbContext();
-        await dbContext.Database.MigrateAsync();
+        await migrateAsync(dbContext);
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -43,9 +59,17 @@ public sealed class PostgreSqlTestDatabaseFixture : IAsyncLifetime
         return new AuditLogDbContext(_options);
     }
 
-    private static void EnsureDedicatedTestDatabase(string testConnectionString)
+    private static void EnsureDedicatedTestDatabase(
+        string testConnectionString,
+        string? developmentConnectionString)
     {
         var testDatabase = new NpgsqlConnectionStringBuilder(testConnectionString);
+
+        if (string.Equals(testDatabase.Database, "auditlog_test", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "The protected auditlog_test database must not be used for integration tests.");
+        }
 
         if (string.IsNullOrWhiteSpace(testDatabase.Database) ||
             !testDatabase.Database.EndsWith("_test", StringComparison.OrdinalIgnoreCase))
@@ -53,9 +77,6 @@ public sealed class PostgreSqlTestDatabaseFixture : IAsyncLifetime
             throw new InvalidOperationException(
                 "The PostgreSQL test database name must end with '_test'.");
         }
-
-        var developmentConnectionString =
-            Environment.GetEnvironmentVariable(DevelopmentConnectionStringVariable);
 
         if (string.IsNullOrWhiteSpace(developmentConnectionString))
         {
