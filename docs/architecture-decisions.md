@@ -37,7 +37,7 @@
 | ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                                                                  |
 | ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                                                               |
 | ADR-17 | Initial Audit Event Contract      | Required fields and service-generated values provide a consistent baseline; final business confirmation may require revisions.                  | Accepted — Initial project-level assumptions; see detailed record below.                                                                                                     |
-| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved technical design; JCS implementation and numeric-profile validation remain pending.                                                                                 |
+| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved technical design and exact version-1 envelope contract; JCS implementation selection and numeric compatibility/rejection behavior remain pending.                    |
 | ADR-19 | Event idempotency                 | Idempotency keys can prevent duplicate effects but introduce request-contract and retention considerations.                                     | Deferred — Open decision; no idempotency behavior approved.                                                                                                                  |
 
 ### ADR-05: Global Chain Scope and Genesis
@@ -99,24 +99,32 @@ The following assumptions define the initial `AuditEvent` domain contract for im
 
 ### ADR-18: Hash Input and Canonicalization
 
-**Status:** Approved technical design — implementation dependency selection and profile validation pending
+**Status:** Approved technical design and exact version-1 envelope contract — JCS implementation selection and numeric compatibility/rejection behavior pending
 **Proposed:** 26 December 2026
 **Approved:** 27 December 2026
 
-Use SHA-256 over the UTF-8 bytes of a versioned RFC 8785 JSON Canonicalization Scheme (JCS) envelope. The initial `canonicalization_version` is positive integer `1`. The envelope includes:
+The version-1 envelope contract below was explicitly approved by human review on 27 December 2026. Property names are case-sensitive JSON keys:
 
-- All seven immutable event fields: `EventId`, `EventType`, `ActorId`, `ResourceType`, `ResourceId`, `Payload`, and `Timestamp`.
-- `previousHash`, represented in the envelope as lowercase hexadecimal for the preceding 32-byte value.
-- `canonicalizationVersion`.
+| Property | JSON type | Representation |
+| --- | --- | --- |
+| `eventId` | String | Lowercase, hyphenated GUID in `D` format. |
+| `eventType` | String | Exact stored Domain string, without case folding or Unicode normalization. |
+| `actorId` | String | Exact stored Domain string, without case folding or Unicode normalization. |
+| `resourceType` | String or `null` | Exact stored Domain string without case folding or Unicode normalization, or explicit JSON `null`. |
+| `resourceId` | String or `null` | Exact stored Domain string without case folding or Unicode normalization, or explicit JSON `null`. |
+| `payload` | JSON object or `null` | JSON object canonicalized recursively by JCS as part of the complete envelope, or explicit JSON `null`. |
+| `timestamp` | String | UTC, formatted exactly as `yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'`. |
+| `previousHash` | String | Lowercase hexadecimal encoding of exactly 32 bytes: 64 characters, no prefix. |
+| `canonicalizationVersion` | JSON integer | `1`. |
 
-Exclude the event's own `event_hash`. JCS determines property ordering lexicographically by UTF-16 code units. Use lowercase canonical GUID `D` formatting, exact stored event/resource strings without Unicode normalization, explicit JSON `null` for absent optional values, and a UTC timestamp with exactly six fractional digits. The envelope's payload object is canonicalized recursively; array order remains significant. Encode canonical JSON as UTF-8 without a byte-order mark and compute SHA-256 over those bytes.
+The envelope includes all seven immutable `AuditEvent` fields shown above, `previousHash`, and `canonicalizationVersion`. It excludes the resulting event hash. RFC 8785 JCS determines property ordering, including UTF-16 code-unit ordering; no separate manual property-sorting algorithm is used. Encode the complete canonical JSON envelope as UTF-8 without a byte-order mark and compute SHA-256 over those bytes.
 
-Store `previous_hash` and `event_hash` as PostgreSQL `bytea`, exactly 32 bytes. The first event's previous hash is a reserved 32-byte all-zero sentinel. Duplicate JSON property names are rejected recursively. Numeric values must conform to RFC 8785's JCS profile; values unsupported by the selected implementation must be rejected rather than silently altered.
+Store `previous_hash` and `event_hash` as PostgreSQL `bytea`, exactly 32 bytes. The first event's previous hash is a reserved 32-byte all-zero sentinel. Duplicate JSON property names are rejected recursively. Numeric compatibility and rejection behavior must be resolved against RFC 8785 before implementation. Inputs must not be silently altered, and no additional numeric restrictions are approved by this decision.
 
 **Implementation decisions still open:**
 
-1. Select a maintained JCS implementation only after evaluating it; no NuGet package has been selected. If none is approved, implement the narrowly defined profile and review/test it against RFC 8785 standard vectors.
-2. Verify the selected implementation's behavior for the approved numeric profile and recursively rejected duplicate property names before hashing persisted events.
+1. Select a maintained JCS implementation and determine its dependency placement only after evaluation; no NuGet package has been selected. If none is approved, implement the narrowly defined profile and review/test it against RFC 8785 standard vectors.
+2. Resolve and test the selected implementation's RFC 8785 numeric compatibility and rejection behavior, including the effect of PostgreSQL `jsonb` storage and retrieval on canonical bytes. These behaviors must be settled before hashing is implemented.
 
 Chain scope/genesis and transaction coordination are recorded in ADR-05 and ADR-07. Verification semantics and route are recorded in ADR-10. This architecture approval does not mean hashing or any acceptance criterion has been implemented or validated.
 

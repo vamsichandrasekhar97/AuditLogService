@@ -528,7 +528,8 @@ The first full integration-test run had one failure in the database-unavailable 
 
 ### Related Git Commit
 
-`88b64e1` — `feat: add PostgreSQL audit event persistence`
+- `88b64e1` – `feat: add PostgreSQL audit event persistence`
+- `b142e38` – `docs: record PostgreSQL persistence AI activity`
 
 ---
 
@@ -573,9 +574,22 @@ No source code, tests, project files, database migrations, or requirements files
 
 ### Related Git Commit
 
-Pending — update this reference after the architecture documentation and AI usage log are committed.
+`c359e10` – `docs: approve hash-chain architecture decisions`
 
 ---
+
+### AI-010 — Finalize Versioned Hash Envelope Contract
+
+- **Task:** Finalize the version-1 hash-envelope contract in ADR-18 before beginning hash-chain implementation.
+- **Date:** 27 December 2026
+- **AI tool/mode:** GitHub Copilot Chat — Agent mode.
+- **Prompt summary:** Update `docs/architecture-decisions.md` to document the human-approved version-1 hash envelope, including property names, JSON types, exact representations, JCS ordering, and implementation decisions that remain open.
+- **AI contribution:** Updated ADR-18's summary and detailed decision record. Documented all nine envelope properties: `eventId`, `eventType`, `actorId`, `resourceType`, `resourceId`, `payload`, `timestamp`, `previousHash`, and `canonicalizationVersion`. Clarified exact string preservation, explicit JSON nulls, recursive payload canonicalization, timestamp formatting, previous-hash representation, UTF-8 encoding, and SHA-256 hashing. Kept JCS dependency selection and numeric compatibility/rejection behavior open for evaluation.
+- **Files created/modified:** Modified `docs/architecture-decisions.md` only.
+- **Human review:** Reviewed the actual Git diff and confirmed that the documented envelope matches the approved technical decisions. Confirmed that numeric compatibility, PostgreSQL `jsonb` round-trip behavior, and JCS implementation selection remain unresolved and must be settled before implementation.
+- **Decision:** Accepted after human review.
+- **Validation performed:** `git diff --check` completed successfully. Documentation-only change; no build or tests run.
+- **Related Git commit:** Pending.
 
 # 6. Future AI-Assisted Activities
 
