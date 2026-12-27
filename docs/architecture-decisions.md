@@ -1,11 +1,11 @@
 # AuditLogService — Architecture Decision Records
 
-| Document detail | Description                                                                         |
-| --------------- | ----------------------------------------------------------------------------------- |
-| Status          | Proposed decisions; pending approval where indicated                                |
-| Parent document | `docs/architecture.md`                                                              |
-| Purpose         | Record architectural decisions, alternatives, trade-offs, and unresolved approvals. |
-| Scope           | Scenario A, Scenario B, Scenario C, and cross-cutting architecture.                 |
+| Document detail | Description                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| Status          | Approved hash-chain architecture decisions with implementation and operational items still open |
+| Parent document | `docs/architecture.md`                                                                          |
+| Purpose         | Record architectural decisions, alternatives, trade-offs, and unresolved approvals.             |
+| Scope           | Scenario A, Scenario B, Scenario C, and cross-cutting architecture.                             |
 
 ## Decision status definitions
 
@@ -13,44 +13,77 @@
 - **Open:** Requires technical or stakeholder clarification.
 - **Stakeholder approval required:** Must be approved before the affected contract or behavior is finalized.
 - **Business clarification required:** Cannot be finalized until the business requirement is understood.
+- **Approved:** Human-reviewed architectural decision; implementation and validation may still be pending.
+- **Deferred:** Intentionally excluded from current implementation scope pending a future decision.
 
 ## 1. Architecture Decision Register
 
-| ID     | Decision                          | Alternatives and trade-offs                                                                                                                     | Status                                                                                                                           |
-| ------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| ADR-01 | Layering and dependency direction | Direct cross-project dependencies are simpler initially but increase coupling; inward dependencies preserve isolation and testability.          | Recommendation: Use the dependency rules in `architecture.md`.                                                                   |
-| ADR-02 | Event contract                    | Approve the candidate fields, revise them, or define another schema. Additional fields increase context but also privacy and validation burden. | Initial project-level assumptions recorded in ADR-17; stakeholder confirmation remains open (FR-A06).                            |
-| ADR-03 | Payload representation            | `jsonb` is flexible and queryable; rigid fields are more constrained; arbitrary payloads complicate validation and canonicalization.            | Open: Approve payload structure, versioning, and query needs.                                                                    |
-| ADR-04 | Timestamp authority               | Caller time may reflect source occurrence but may be inaccurate; service time is controlled but may not represent source time.                  | Stakeholder approval required.                                                                                                   |
-| ADR-05 | Chain scope                       | Global chain is simpler to order but contended; partitioned chains reduce contention but require partition and verification rules.              | Stakeholder approval required (`SEC-A05`, `REC-02`).                                                                             |
-| ADR-06 | Canonical hash format             | Ad hoc serialization is fragile; a versioned canonical envelope is stable but must be specified and tested.                                     | Recommendation: Version the format; approve before persisted data relies on it (`SEC-A04`, `REC-01`).                            |
-| ADR-07 | Chain coordination                | Locking serializes writes; optimistic concurrency may require retries; stronger isolation has different contention costs.                       | Recommendation: Evaluate chain-head locking in one transaction; decide after scope/workload clarification (`NFR-A02`, `REC-03`). |
-| ADR-08 | Retry and idempotency             | Blind retries risk duplicates; idempotency changes the request contract; surfacing uncertain outcomes requires caller reconciliation.           | Stakeholder approval required before append contract is finalized.                                                               |
-| ADR-09 | Pagination                        | Offset pagination is familiar but may shift during appends; cursor pagination can be stable but adds token and ordering complexity.             | Open: Approve pagination contract (`FR-A03`).                                                                                    |
-| ADR-10 | Verification mode                 | Synchronous verification is simpler; long-running verification needs operation lifecycle and state.                                             | Open: Decide scope and response-time expectations.                                                                               |
-| ADR-11 | Trusted checkpoints               | Internal chain is simpler but weaker against full database rewrite; external checkpoints add trust and operational dependencies.                | Recommendation: Evaluate only if the threat model requires it (`REC-04`).                                                        |
-| ADR-12 | Scenario B policies               | Retention, archive, redaction, and export choices affect integrity, privacy, and recovery.                                                      | Stakeholder approval required before feature behavior is fixed (`FR-B01–FR-B05`).                                                |
-| ADR-13 | Identity and authorization        | Identity provider and permissions vary; selecting roles without requirements invents policy.                                                    | Stakeholder approval required (`SCP-05`, `SEC-X01`).                                                                             |
-| ADR-14 | Migration operations              | Startup migrations are convenient but blur deployment privilege and failure behavior; controlled deployment migrations add operational steps.   | Recommendation: Use an explicit reviewed process; operations ownership remains open (`OPS-R04`).                                 |
-| ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                      |
-| ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                   |
+| ID     | Decision                          | Alternatives and trade-offs                                                                                                                     | Status                                                                                                                                                                       |
+| ------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADR-01 | Layering and dependency direction | Direct cross-project dependencies are simpler initially but increase coupling; inward dependencies preserve isolation and testability.          | Recommendation: Use the dependency rules in `architecture.md`.                                                                                                               |
+| ADR-02 | Event contract                    | Approve the candidate fields, revise them, or define another schema. Additional fields increase context but also privacy and validation burden. | Initial project-level assumptions recorded in ADR-17; stakeholder confirmation remains open (FR-A06).                                                                        |
+| ADR-03 | Payload representation            | `jsonb` is flexible and queryable; rigid fields are more constrained; arbitrary payloads complicate validation and canonicalization.            | Open: Approve payload structure, versioning, and query needs.                                                                                                                |
+| ADR-04 | Timestamp authority               | Caller time may reflect source occurrence but may be inaccurate; service time is controlled but may not represent source time.                  | Stakeholder approval required.                                                                                                                                               |
+| ADR-05 | Chain scope                       | Global chain gives one order but serializes appends; partitioned chains require extra identity and verification rules.                          | Approved: one global chain, 1-based position, and fixed zero-byte genesis sentinel (`SEC-A05`, `REC-02`).                                                                    |
+| ADR-06 | Canonical hash format             | Ad hoc serialization is fragile; versioned JCS supports deterministic verification and future compatibility.                                    | Approved: SHA-256 over UTF-8 bytes of the version-1 JCS envelope, as specified in ADR-18; implementation selection and profile validation remain open (`SEC-A04`, `REC-01`). |
+| ADR-07 | Chain coordination                | Head-row locking serializes writes; optimistic concurrency would require different conflict and retry behavior.                                 | Approved: PostgreSQL singleton-head `SELECT FOR UPDATE` and atomic event/head transaction; no automatic retries (`NFR-A02`).                                                 |
+| ADR-08 | Retry and idempotency             | Blind retries risk duplicates; idempotency changes the request contract; surfacing uncertain outcomes requires caller reconciliation.           | No automatic retries approved for chain append; idempotency and uncertain-commit behavior remain open under ADR-19.                                                          |
+| ADR-09 | Pagination                        | Offset pagination is familiar but may shift during appends; cursor pagination can be stable but adds token and ordering complexity.             | Open: Approve pagination contract (`FR-A03`).                                                                                                                                |
+| ADR-10 | Verification mode                 | Full-chain synchronous verification is simple but O(n); background verification needs operation lifecycle and state.                            | Approved: consistent-snapshot full-chain verification at `GET /audit/verify`; tampering is an `isValid: false` result.                                                       |
+| ADR-11 | Trusted checkpoints               | External checkpoints add trust and operational dependencies beyond an internally consistent chain.                                              | Deferred future enhancement only; not part of current design (`REC-04`).                                                                                                     |
+| ADR-12 | Scenario B policies               | Retention, archive, redaction, and export choices affect integrity, privacy, and recovery.                                                      | Stakeholder approval required before feature behavior is fixed (`FR-B01–FR-B05`).                                                                                            |
+| ADR-13 | Identity and authorization        | Identity provider and permissions vary; selecting roles without requirements invents policy.                                                    | Stakeholder approval required (`SCP-05`, `SEC-X01`).                                                                                                                         |
+| ADR-14 | Migration operations              | Startup migrations are convenient but blur deployment privilege and failure behavior; controlled deployment migrations add operational steps.   | Explicit reviewed process remains recommended; data inspection and migration/reset approval precede chain migration (`OPS-R04`).                                             |
+| ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                                                                  |
+| ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                                                               |
+| ADR-17 | Initial Audit Event Contract      | Required fields and service-generated values provide a consistent baseline; final business confirmation may require revisions.                  | Accepted — Initial project-level assumptions; see detailed record below.                                                                                                     |
+| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved technical design; JCS implementation and numeric-profile validation remain pending.                                                                                 |
+| ADR-19 | Event idempotency                 | Idempotency keys can prevent duplicate effects but introduce request-contract and retention considerations.                                     | Deferred — Open decision; no idempotency behavior approved.                                                                                                                  |
+
+### ADR-05: Global Chain Scope and Genesis
+
+**Status:** Approved by human review — 27 December 2026
+
+Use one global chain for this assessment. Assign monotonically increasing, 1-based `chain_position` values; positions, not timestamps, define order. The first event's `previous_hash` is a reserved 32-byte all-zero sentinel. Initialize the singleton global chain head at position `0` with that sentinel. Store event and previous digests as PostgreSQL `bytea`, exactly 32 bytes.
+
+The global chain is simpler to order and verify than partitioned chains but serializes append operations on one head. Partitioned chains are not part of this design.
+
+**Traceability:** `FR-A04`, `SEC-A05`, `NFR-A02`, `REC-02`.
+
+### ADR-07: Chain Coordination and Transaction
+
+**Status:** Approved by human review — 27 December 2026
+
+Serialize concurrent appends by locking the singleton global chain-head row with PostgreSQL `SELECT FOR UPDATE`. In a single database transaction, read the current position/hash, compute the next position and event hash, insert the event, advance the head, and commit. Event insertion and head advancement must not commit independently.
+
+Do not add automatic retries or claim exactly-once behavior. Idempotency remains deferred under ADR-19. A commit whose result is uncertain may remain uncertain to the caller.
+
+**Traceability:** `FR-A01`, `NFR-A02`, `INT-X01`, `AC-A06`.
+
+### ADR-10: Verification Scope and Route
+
+**Status:** Approved by human review — 27 December 2026
+
+Verification traverses the full global chain in a consistent database snapshot. It checks contiguous positions, previous-hash links, recomputed event hashes, and final chain-head consistency. The assessment route is `GET /audit/verify`. A tampered chain is a verification result (`isValid: false`), not an HTTP server error. The first inconsistency and violation type are reported; an initialized empty chain is valid.
+
+**Traceability:** `FR-A04`, `SEC-A05`, `AC-A02`.
 
 ### ADR-17: Initial Audit Event Contract
 
-**Status:** Accepted — Initial project-level assumptions for Scenario A  
+**Status:** Accepted — Initial project-level assumptions for Scenario A
 **Date:** 26 December 2026
 
 The following assumptions define the initial `AuditEvent` domain contract for implementation planning. They are project-level decisions for this assessment and are not represented as stakeholder-confirmed business requirements.
 
-| Field          | Initial decision                                                                                                                          | Rationale                                                            |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `EventId`      | Required; service-generated unique `Guid`.                                                                                                | Provides a stable event identifier.                                  |
-| `EventType`    | Required; non-empty string.                                                                                                               | Identifies the type of recorded event.                               |
-| `ActorId`      | Required; opaque string. System events must use an explicit system principal convention.                                                  | Ensures every event has an identified actor.                         |
-| `ResourceType` | Optional; must be supplied together with `ResourceId`.                                                                                    | Supports resource association without requiring it for every event.  |
-| `ResourceId`   | Optional; must be supplied together with `ResourceType`.                                                                                  | Prevents incomplete resource references.                             |
-| `Payload`      | Optional structured JSON object. The in-memory representation and ownership/immutability strategy must be reviewed during implementation. | Supports event-specific data while preserving a structured contract. |
-| `Timestamp`    | Required; service-generated UTC `DateTimeOffset`.                                                                                         | Provides a consistent service acceptance timestamp.                  |
+| Field          | Initial decision                                                                                          | Rationale                                                                            |
+| -------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `EventId`      | Required; service-generated unique `Guid`.                                                                | Provides a stable event identifier.                                                  |
+| `EventType`    | Required; non-empty string.                                                                               | Identifies the type of recorded event.                                               |
+| `ActorId`      | Required; opaque string. System events must use an explicit system principal convention.                  | Ensures every event has an identified actor.                                         |
+| `ResourceType` | Optional; must be supplied together with `ResourceId`.                                                    | Supports resource association without requiring it for every event.                  |
+| `ResourceId`   | Optional; must be supplied together with `ResourceType`.                                                  | Prevents incomplete resource references.                                             |
+| `Payload`      | Optional structured JSON object; hash-profile constraints are recorded in ADR-18.                         | Supports event-specific data while preserving a structured contract.                 |
+| `Timestamp`    | Required; service-generated UTC `DateTimeOffset`, truncated to microseconds before Domain event creation. | Provides a consistent service acceptance timestamp compatible with `timestamptz(6)`. |
 
 **Domain invariants**
 
@@ -60,44 +93,48 @@ The following assumptions define the initial `AuditEvent` domain contract for im
 4. Required string fields must not be null, empty, or whitespace.
 5. The service-generated timestamp represents the time the service accepts the event, not necessarily the time the underlying business action occurred.
 
+**Hash-chain precision clarification — approved 27 December 2026:** Normalize the service timestamp to UTC and truncate sub-microsecond precision before creating the Domain event. Use that same value for the Domain event, append result, persisted timestamp, and hash input.
+
 **Traceability:** `FR-A01`, `FR-A06`, `SEC-A01`, `SEC-A02`, `SEC-A03`, `NFR-A01`, `AC-A01`.
 
-### ADR-18: Hash Input and Canonicalization Remain Unresolved
+### ADR-18: Hash Input and Canonicalization
 
-**Status:** Proposed — Not approved for implementation  
-**Date:** 26 December 2026
+**Status:** Approved technical design — implementation dependency selection and profile validation pending
+**Proposed:** 26 December 2026
+**Approved:** 27 December 2026
 
-The proposed direction is to calculate the event hash using all approved immutable audit event fields:
+Use SHA-256 over the UTF-8 bytes of a versioned RFC 8785 JSON Canonicalization Scheme (JCS) envelope. The initial `canonicalization_version` is positive integer `1`. The envelope includes:
 
-- EventId
-- EventType
-- ActorId
-- ResourceType
-- ResourceId
-- Payload
-- Timestamp
+- All seven immutable event fields: `EventId`, `EventType`, `ActorId`, `ResourceType`, `ResourceId`, `Payload`, and `Timestamp`.
+- `previousHash`, represented in the envelope as lowercase hexadecimal for the preceding 32-byte value.
+- `canonicalizationVersion`.
 
-However, the exact hash input format is not finalized.
+Exclude the event's own `event_hash`. JCS determines property ordering lexicographically by UTF-16 code units. Use lowercase canonical GUID `D` formatting, exact stored event/resource strings without Unicode normalization, explicit JSON `null` for absent optional values, and a UTC timestamp with exactly six fractional digits. The envelope's payload object is canonicalized recursively; array order remains significant. Encode canonical JSON as UTF-8 without a byte-order mark and compute SHA-256 over those bytes.
 
-The following decisions remain open:
+Store `previous_hash` and `event_hash` as PostgreSQL `bytea`, exactly 32 bytes. The first event's previous hash is a reserved 32-byte all-zero sentinel. Duplicate JSON property names are rejected recursively. Numeric values must conform to RFC 8785's JCS profile; values unsupported by the selected implementation must be rejected rather than silently altered.
 
-1. Canonical serialization format and version.
-2. Property ordering and deterministic serialization.
-3. Null and absent-value handling.
-4. Payload normalization and serialization.
-5. Timestamp precision and UTC representation.
-6. Character encoding.
-7. Hash algorithm and format versioning.
+**Implementation decisions still open:**
 
-No persistent hash format should be treated as finalized until these decisions are documented and tested.
+1. Select a maintained JCS implementation only after evaluating it; no NuGet package has been selected. If none is approved, implement the narrowly defined profile and review/test it against RFC 8785 standard vectors.
+2. Verify the selected implementation's behavior for the approved numeric profile and recursively rejected duplicate property names before hashing persisted events.
 
-Chain scope, genesis initialization, ordering, and concurrency coordination remain separate decisions under ADR-05 and ADR-07.
+Chain scope/genesis and transaction coordination are recorded in ADR-05 and ADR-07. Verification semantics and route are recorded in ADR-10. This architecture approval does not mean hashing or any acceptance criterion has been implemented or validated.
 
-**Traceability:** `FR-A04`, `FR-A05`, `NFR-A01`, `SEC-A04`, `SEC-A05`, `REC-01`, `REC-02`, `AC-A05`.
+**Traceability:** `FR-A04`, `FR-A05`, `FR-A06`, `NFR-A01`, `SEC-A04`, `SEC-A05`, `AC-A02`, `AC-A05`.
+
+### ADR-08: Retry and Idempotency Policy
+
+**Status:** No automatic retries approved; idempotency remains open under ADR-19.
+
+The chain append operation must not automatically retry failed or uncertain transactions. A database commit whose result is uncertain may remain uncertain to the caller. The system does not claim exactly-once or retry-safe behavior.
+
+The idempotency contract, including duplicate-request detection and behavior after uncertain commits, remains deferred under ADR-19.
+
+**Traceability:** `FR-A01`, `NFR-A02`, `INT-X01`, `EDGE-A02`.
 
 ### ADR-19: Event Idempotency Is Deferred
 
-**Status:** Proposed — Open decision  
+**Status:** Deferred — Open decision; no idempotency behavior approved.
 **Date:** 26 December 2026
 
 The append operation may encounter client retries when the client does not receive a response after the server has committed an event.
@@ -118,15 +155,17 @@ The implementation must not claim retry-safe or exactly-once behavior until the 
 
 The following decisions must be addressed before implementation of the affected functionality.
 
-| Gate                                   | Decision required before proceeding                                                                      |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Gate 1 — Append/persistence contracts  | Approve event fields, timestamp rules, payload constraints, and duplicate/retry semantics.               |
-| Gate 2 — Chain persistence             | Approve chain scope, canonical hash envelope, initialization, ordering, and verification semantics.      |
-| Gate 3 — Query endpoints               | Approve filters, ordering, pagination style, and size limits.                                            |
-| Gate 4 — Scenario B implementation     | Approve retention, archival, redaction, and export policies, including integrity behavior.               |
-| Gate 5 — Access-control implementation | Approve identity, authorization, and sensitive-data policies.                                            |
-| Gate 6 — Scenario C implementation     | Clarify the business requirement and applicable obligations.                                             |
-| Gate 7 — Operational acceptance        | Define workload, availability, recovery, migration, backup/restore, health, and monitoring expectations. |
+| Gate                                   | Decision required before proceeding                                                                                                                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gate 1 — Append/persistence contracts  | Use ADR-17 as the baseline; implement the approved timestamp normalization and JCS payload-profile checks. Resolve remaining business event/data-policy questions separately.                         |
+| Gate 2 — Chain persistence             | Inspect the intended PostgreSQL database and obtain migration/reset approval; evaluate JCS implementation before generating the migration; then implement the approved schema and transaction design. |
+| Gate 3 — Query endpoints               | Approve filters, ordering, pagination style, and size limits.                                                                                                                                         |
+| Gate 4 — Scenario B implementation     | Approve retention, archival, redaction, and export policies, including integrity behavior.                                                                                                            |
+| Gate 5 — Access-control implementation | Approve identity, authorization, and sensitive-data policies.                                                                                                                                         |
+| Gate 6 — Scenario C implementation     | Clarify the business requirement and applicable obligations.                                                                                                                                          |
+| Gate 7 — Operational acceptance        | Define workload, availability, recovery, migration, backup/restore, health, and monitoring expectations.                                                                                              |
+
+**SRS status and evidence:** `requirements.md` is intentionally unchanged. Its original status wording still identifies FR-A04 verification semantics and SEC-A05 chain scope/genesis as needing clarification/blocking, and AC-A02 as blocked on verification scope/result format. The human-approved architecture decisions resolve those technical choices for this assessment; they do not amend the SRS or establish that any acceptance criterion has been implemented or validated. AC-A05 still depends on JCS implementation/profile validation, while AC-A06 still has no measurable concurrency target.
 
 ## 3. Decision Management Guidelines
 

@@ -1,11 +1,11 @@
 # AuditLogService — Reviewed Architecture Design
 
-| Document detail          | Description                                                                      |
-| ------------------------ | -------------------------------------------------------------------------------- |
-| Status                   | Proposed architecture baseline for review                                        |
-| Basis                    | Current Software Requirements Specification (SRS) and repository instructions    |
-| Implementation status    | Solution scaffolding completed; application functionality is not yet implemented |
-| Parent decision document | `docs/architecture-decisions.md`                                                 |
+| Document detail          | Description                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Status                   | Approved technical baseline for the hash-chain design; remaining open items noted                                                   |
+| Basis                    | Current Software Requirements Specification (SRS) and repository instructions                                                       |
+| Implementation status    | Domain/Application append flow and PostgreSQL persistence are implemented; hash-chain and verification functionality remain pending |
+| Parent decision document | `docs/architecture-decisions.md`                                                                                                    |
 
 ## Design labels
 
@@ -19,9 +19,9 @@
 - The SRS identifiers referenced in this design are based on the requirements document.
 - The dependency diagram and project descriptions are consistent. `AuditLog.Api` may reference Infrastructure to compose dependency injection at startup, but controllers and Application use cases must not depend on Infrastructure types.
 - Application-level append-only behavior is distinguished from database-level protection. The former constrains supported service operations; it does not prevent sufficiently privileged database users from modifying records.
-- The chain proposal explicitly treats serialization, ordering, concurrency, transaction boundaries, retries, and idempotency as interdependent decisions rather than settled behavior.
+- The hash-chain technical design is approved as documented in ADR-05, ADR-06, ADR-07, ADR-10, and ADR-18. JCS dependency selection and migration policy remain open; idempotency remains deferred under ADR-19.
 - Scenario B policies remain unresolved. Scenario C remains a business-clarification task, not a feature design.
-- The initial Scenario A event-field assumptions are recorded in ADR-17. Hash canonicalization and idempotency remain unresolved under ADR-18 and ADR-19.
+- The initial Scenario A event-field assumptions are recorded in ADR-17. The hash design is approved under ADR-18; JCS implementation/profile validation and idempotency remain open or deferred under ADR-18 and ADR-19.
 
 ## SRS identifier inventory checked
 
@@ -61,17 +61,19 @@ The design supports these confirmed assessment capabilities:
 
 The repository also specifies .NET 10, ASP.NET Core, PostgreSQL, EF Core, SHA-256, xUnit, layered architecture, dependency injection, asynchronous I/O, input validation, structured logging, transactions where atomicity is required, deterministic hashing, attention to concurrent writes, protection of sensitive information, and meaningful tests.
 
-The SRS leaves event details, chain scope, API contracts, operational targets, Scenario B policies, and Scenario C requirements unresolved. This design distinguishes accepted initial project-level assumptions from those unresolved business and technical decisions.
+The SRS retains its original wording and status labels. Human-approved architecture decisions settle the technical hash-chain design choices documented here; they do not amend the SRS or establish that any acceptance criterion has been validated. Event/business details, API contracts beyond the approved verification route, operational targets, Scenario B policies, and Scenario C requirements remain subject to their existing clarifications.
+
+**SRS status note:** `requirements.md` still marks verification semantics and chain scope as needing clarification/blocking, and AC-A02 still describes scope/result format as blocking. The approvals documented here resolve those technical design choices for this assessment. The requirements document is intentionally left unchanged, and implementation and acceptance testing remain outstanding.
 
 ## 2. Proposed architecture
 
 ```mermaid
 flowchart TB
     Client[API consumers]
-    Api[AuditLog.Api<br/>Controllers, validation, serialization]
-    App[AuditLog.Application<br/>Use cases, ports, orchestration]
-    Domain[AuditLog.Domain<br/>Audit event and chain rules]
-    Infra[AuditLog.Infrastructure<br/>EF Core, PostgreSQL, hashing adapters]
+    Api[AuditLog.Api - Controllers, validation, serialization]
+    App[AuditLog.Application - Use cases, ports, orchestration]
+    Domain[AuditLog.Domain - Audit event and chain rules]
+    Infra[AuditLog.Infrastructure - EF Core, PostgreSQL, hashing adapters]
     DB[(PostgreSQL)]
     Unit[AuditLog.UnitTests]
     Integration[AuditLog.IntegrationTests]
@@ -149,21 +151,19 @@ These folders are organizational suggestions, not additional requirements.
 
 ## 3. Scenario A API proposal
 
-The SRS confirms capabilities, not HTTP routes or wire contracts. The routes below are proposals; their contracts require approval under `FR-A01–FR-A06`.
+The SRS confirms capabilities, not HTTP routes or wire contracts. The append and query routes remain proposals; the verification route below is the human-approved assessment route. This architecture decision does not change the original SRS wording.
 
-| Capability     | Proposed route                           | Contract decisions still open                                                                                                |
-| -------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Append         | `POST /api/v1/audit-events`              | Event fields; client- versus service-generated ID; timestamp authority; duplicate/retry semantics; response status and body. |
-| Query/paginate | `GET /api/v1/audit-events`               | Filters; ordering; offset versus cursor; page-size bounds; consistency during concurrent writes; response shape.             |
-| Verify chain   | `POST /api/v1/audit-events/verification` | Verification scope; chain selector; partial-range behavior; failure details; synchronous versus long-running operation.      |
+| Capability     | Proposed route              | Contract decisions still open                                                                                                |
+| -------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Append         | `POST /api/v1/audit-events` | Event fields; client- versus service-generated ID; timestamp authority; duplicate/retry semantics; response status and body. |
+| Query/paginate | `GET /api/v1/audit-events`  | Filters; ordering; offset versus cursor; page-size bounds; consistency during concurrent writes; response shape.             |
+| Verify chain   | `GET /audit/verify`         | Full global-chain verification is synchronous; its result contract is described in Section 5.                                |
 
 The API should not expose update or delete operations for audit records. Error response formats and exact client-visible failure semantics also require approval. A consistent problem-details format is a recommendation, not an SRS requirement.
 
 **Pagination recommendation:** Use a deterministic ordering with a unique tie-breaker. Cursor pagination may be more stable for append-heavy data, but has token and contract complexity; the SRS does not select it.
 
-**Verification mode:** A synchronous response is simpler. If approved log sizes or response-time requirements make this unsuitable, an asynchronous operation resource could be evaluated. The SRS does not require background verification or an operation-status endpoint.
-
-The proposed verification route uses POST because verification may eventually require a structured request body. This is a proposed API design, not an approved requirement.
+**Verification mode:** The approved assessment design is a synchronous, full-chain verification with no request body. A tampered chain is reported as a verification result (`isValid: false`), not as an HTTP server error. Performance and response-time targets remain unspecified.
 
 ## 4. Audit Event Model — Initial Scenario A Contract
 
@@ -173,25 +173,25 @@ The initial Scenario A domain model uses an immutable `AuditEvent` entity. The f
 
 ### Initial event fields
 
-| Field          | Required | Initial representation | Description                                 |
-| -------------- | -------- | ---------------------- | ------------------------------------------- |
-| `EventId`      | Yes      | `Guid`                 | Service-generated event identifier.         |
-| `EventType`    | Yes      | `string`               | Non-empty event type.                       |
-| `ActorId`      | Yes      | `string`               | Opaque identifier of the responsible actor. |
-| `ResourceType` | No       | `string?`              | Type of the affected resource.              |
-| `ResourceId`   | No       | `string?`              | Identifier of the affected resource.        |
-| `Payload`      | No       | Structured JSON object | Event-specific information.                 |
-| `Timestamp`    | Yes      | `DateTimeOffset`       | Service-generated UTC acceptance timestamp. |
+| Field          | Required | Initial representation | Description                                                                                                  |
+| -------------- | -------- | ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `EventId`      | Yes      | `Guid`                 | Service-generated event identifier.                                                                          |
+| `EventType`    | Yes      | `string`               | Non-empty event type.                                                                                        |
+| `ActorId`      | Yes      | `string`               | Opaque identifier of the responsible actor.                                                                  |
+| `ResourceType` | No       | `string?`              | Type of the affected resource.                                                                               |
+| `ResourceId`   | No       | `string?`              | Identifier of the affected resource.                                                                         |
+| `Payload`      | No       | Structured JSON object | Event-specific information.                                                                                  |
+| `Timestamp`    | Yes      | `DateTimeOffset`       | Service-generated UTC acceptance timestamp, truncated to microsecond precision before Domain event creation. |
 
 ### Domain invariants
 
-1. An accepted event must have an `EventId`.
+1. `EventId` must be unique and service-generated.
 2. `EventType` must contain a non-whitespace value.
 3. `ActorId` must contain a non-whitespace value.
 4. System-originated events must identify an explicit system principal.
 5. `ResourceType` and `ResourceId` must either both be present or both be absent.
-6. `Payload` is optional and, when supplied, must represent a JSON object.
-7. `Timestamp` must represent a UTC service acceptance time.
+6. `Payload` is optional and, when supplied, must represent a JCS-compatible JSON object; duplicate property names are rejected recursively and array order remains significant.
+7. `Timestamp` must represent a UTC service acceptance time, normalized to microsecond precision before Domain event creation.
 8. An accepted event is immutable and must not expose ordinary modification or deletion operations.
 
 ### Timestamp semantics
@@ -200,7 +200,7 @@ The initial timestamp records when the audit service accepts the event. It does 
 
 ### Payload and sensitive data
 
-Payload is optional. Its concrete representation must preserve structured JSON semantics and avoid unintended mutation after event creation.
+Payload is optional. Its concrete representation must preserve structured JSON semantics and avoid unintended mutation after event creation. The approved hash profile requires recursively rejecting duplicate JSON property names, representing absent payload as JSON `null`, and preserving array ordering. Numeric values must conform to RFC 8785's JCS profile. The exact implementation behavior for numeric edge cases must be tested before relying on persisted hashes.
 
 Sensitive-data restrictions and permitted payload contents must follow `SEC-A03`. The initial implementation must not assume that arbitrary client-provided data is safe to persist.
 
@@ -208,119 +208,175 @@ The in-memory representation and ownership strategy must be reviewed during impl
 
 ### Hash-chain boundary
 
-The event contract provides the immutable data that may be used for hash generation.
+The approved hash envelope includes all seven immutable `AuditEvent` fields, the previous hash, and canonicalization version; it excludes the event's own hash. The envelope is serialized with RFC 8785 JCS version 1 and encoded as UTF-8 before SHA-256 is computed. The versioned envelope and byte-level details are specified in Section 5 and ADR-18.
 
-The exact canonical hash input is not finalized. Before persistent hash generation is implemented, the project must approve canonical serialization, null handling, timestamp precision, encoding, payload normalization, and hash versioning.
+The approved chain is global, ordered by monotonically increasing 1-based `chain_position`, and starts from a fixed 32-byte all-zero previous-hash sentinel. The hash columns are PostgreSQL `bytea` values exactly 32 bytes long; the canonicalization version is a positive small integer.
 
-The following decisions also remain open:
-
-- Chain scope.
-- Genesis hash.
-- Event ordering.
-- Concurrent append strategy.
-- Verification scope.
+JCS dependency selection remains open. A maintained implementation must be evaluated before proposing a package; if no suitable dependency is approved, a narrowly defined implementation must be reviewed and tested against standard vectors. Existing payload acceptance must be checked against the approved duplicate-name and numeric profile before implementation.
 
 ### Layer responsibilities
 
-| Layer          | Responsibility                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------- |
-| Domain         | `AuditEvent` representation and approved event invariants.                                        |
-| Application    | Append and verification use-case orchestration through interfaces.                                |
-| Infrastructure | Persistence, PostgreSQL transactions, concurrency controls, and technical hashing implementation. |
+| Layer          | Responsibility                                                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Domain         | `AuditEvent` representation, timestamp precision normalization contract, and canonical hash input rules.          |
+| Application    | Append and verification use-case orchestration through interfaces.                                                |
+| Infrastructure | PostgreSQL persistence, hash computation, row locking, transaction coordination, and verification data retrieval. |
 
 Application must not depend on EF Core or manage EF Core transactions directly. Once the chain design is approved, event insertion and chain-head advancement must be atomic at the Infrastructure persistence boundary.
 
 ### Deferred decisions
 
-Idempotency, system principal naming, detailed payload restrictions, canonical hash serialization, and hash-chain persistence design remain separate decisions.
+Idempotency and system principal naming remain separate decisions. The JCS library/implementation and migration treatment of any existing event rows remain open; no historical ordering may be invented.
 
 **Related decisions:** ADR-17, ADR-18, ADR-19.
 
 **Related requirements:** `FR-A01`, `FR-A04`, `FR-A05`, `FR-A06`, `SEC-A01`, `SEC-A02`, `SEC-A03`, `SEC-A04`, `SEC-A05`, `EDGE-A02`, `NFR-A01`, `NFR-A02`, and `INT-X01`.
 
-## 5. SHA-256 chain, consistency, and threat model
+## 5. Approved SHA-256 chain, consistency, and threat model
 
-This is a proposed design for `FR-A04`, `FR-A05`, `NFR-A01`, and `SEC-A04`; it does not settle the open decisions in `SEC-A05`, `REC-01–REC-04`.
+The following technical design is human-approved for this assessment. It addresses `FR-A04`, `FR-A05`, `NFR-A01`, `NFR-A02`, `SEC-A01`, `SEC-A04`, `SEC-A05`, `INT-X01`, `AC-A02`, `AC-A05`, and the technical ordering aspect of `AC-A06`. This approval records architecture decisions; it does not modify the original SRS status wording or claim acceptance criteria have been validated.
 
-### Deterministic serialization
+### Canonical envelope and hashing formula
 
-A hash must use a stable, versioned representation. Define, before persisted data depends on it:
+For each event, build a versioned canonical JSON envelope containing the seven immutable `AuditEvent` fields (`EventId`, `EventType`, `ActorId`, `ResourceType`, `ResourceId`, `Payload`, and `Timestamp`), `previousHash`, and `canonicalizationVersion`. Exclude `event_hash` itself.
 
-- Character encoding and field ordering.
-- Null, missing, and default-value treatment.
-- Number formatting and precision.
-- String escaping and Unicode normalization.
-- Timestamp representation and precision.
-- Payload canonicalization and schema-version treatment.
-- Representation of the previous hash and any chain metadata.
+The exact formula is:
 
-**Recommendation:** Use a versioned canonical envelope and encode components unambiguously, such as with explicit length boundaries. Avoid ambiguous string concatenation. Changing the canonicalization later must not silently change how existing records verify.
+`event_hash = SHA-256(UTF-8(JCS(canonical_envelope)))`
 
-### Chain initialization and ordering
+Use RFC 8785 JSON Canonicalization Scheme (JCS), version 1. Its canonical property-name ordering is lexicographic by UTF-16 code units. The envelope property names and their resulting JCS order are:
 
-Every chain needs a defined initial state and stable order. A fixed genesis value and an explicit initial record are alternatives; neither is selected by the SRS.
+1. `actorId`
+2. `canonicalizationVersion`
+3. `eventId`
+4. `eventType`
+5. `payload`
+6. `previousHash`
+7. `resourceId`
+8. `resourceType`
+9. `timestamp`
 
-Chain scope is unresolved:
+Field encoding rules:
 
-- **One global chain:** Provides a single order but makes all writes contend on one chain head.
-- **Partitioned chains:** Can reduce contention and isolate partitions, but require decisions about partition identity and independent verification. A tenant boundary is not confirmed.
+- `eventId` is the lowercase canonical GUID `D` representation.
+- Event and resource strings are hashed exactly as stored; no case-folding or Unicode normalization is applied.
+- `resourceType`, `resourceId`, and absent `payload` are represented explicitly as JSON `null`; fields are not omitted.
+- `previousHash` is represented in the envelope as 64 lowercase hexadecimal characters derived from the preceding 32-byte digest.
+- `timestamp` is UTC and formatted with exactly six fractional digits, for example `2026-12-27T10:14:50.123456Z`.
+- `canonicalizationVersion` is the positive integer `1` for the initial version.
+- Nested payload objects use JCS recursively. Object key order and insignificant JSON whitespace do not affect the canonical bytes; array order remains significant.
+- Duplicate property names are rejected recursively. Numeric values must conform to RFC 8785's JCS profile. The implementation must reject values it cannot canonicalize under that profile rather than silently changing them.
+- Encode the complete canonical envelope as UTF-8 without a byte-order mark. Compute SHA-256 over those bytes. Store the resulting digest as 32 bytes; lowercase hex is a textual representation only.
 
-Position, chain identity, and genesis behavior must be approved before they become persisted invariants.
+The JCS implementation has not been selected. Evaluate a maintained implementation before proposing a NuGet dependency. If no suitable dependency is approved, implement only the agreed profile and review it against RFC 8785 standard vectors and project-specific edge cases before hashing persisted events. No package is selected by this document.
 
-### Concurrent writes and transaction boundary
+### Timestamp precision and event compatibility
 
-Two concurrent writers must not both commit as successors of the same chain state.
+PostgreSQL persists the timestamp as `timestamptz(6)`. The Application must normalize the UTC `TimeProvider` timestamp by truncating sub-microsecond precision **before** creating the Domain event. The same normalized instant is used for the Domain event, append result, persistence, and hash input. This avoids hashing a 100-nanosecond value that PostgreSQL later stores at microsecond precision.
 
-**Recommendation:** Within one PostgreSQL transaction:
+The current Domain payload validation only requires an object root. Before implementing JCS hashing, payload validation must also reject duplicate property names recursively and ensure numeric values conform to the approved JCS profile on every event-creation path. This approved hash profile does not select a payload schema, impose new size limits, or settle sensitive-data policy.
 
-1. Coordinate access to the relevant chain head.
-2. Read its current position and hash.
-3. Compute the next hash.
-4. Insert the immutable event and chain metadata.
-5. Advance the head.
-6. Commit the operation atomically.
+### Global chain and genesis behavior
 
-A unique constraint over the approved chain-position key can provide a second integrity check. Locking the head row is one option; optimistic concurrency or stronger transaction isolation are alternatives with different retry and contention behavior. Select only after chain scope and workload expectations are understood.
+Use one global chain for this assessment. Each event receives a monotonically increasing, 1-based `chain_position`, which defines its order; timestamps are not ordering keys.
 
-The event insert and chain-head advancement must not be independently committed. Otherwise the event and chain state can diverge (`INT-X01`).
+The first event's `previous_hash` is a reserved 32-byte all-zero sentinel:
 
-### Retry and idempotency
+`0000000000000000000000000000000000000000000000000000000000000000`
 
-A timeout can leave the caller uncertain whether a write committed. Retrying blindly can duplicate an event if the first transaction succeeded.
+This value is a genesis marker, not a digest of a genesis event. The first event hash includes that sentinel as its `previousHash`. The singleton chain-head row is initialized to position `0` and the same sentinel.
 
-**Blocking decision:** Define duplicate-submission and idempotency behavior before finalizing append semantics. Retry known transient database failures only under the approved semantics, and do not return success after a failed or uncertain commit.
+Partitioned chains are not in the current design. A global chain gives one verifiable order and a straightforward assessment demonstration, at the cost of serializing all appends on one head. Changing scope later would require a separately approved chain identity, genesis, and verification contract.
 
-See ADR-19.
+### Persistence schema
 
-### Verification
+Retain the existing immutable event fields and add:
 
-A verifier should read the approved chain scope in deterministic order, recompute each digest from its canonical input and prior hash, and report mismatches. Missing positions, broken links, malformed records, and partial-range verification need explicitly approved result semantics.
+| Column                     | PostgreSQL type              | Purpose                                                    |
+| -------------------------- | ---------------------------- | ---------------------------------------------------------- |
+| `chain_position`           | `bigint NOT NULL`            | 1-based global order; unique.                              |
+| `previous_hash`            | `bytea NOT NULL`             | Preceding digest or the 32-byte genesis sentinel.          |
+| `event_hash`               | `bytea NOT NULL`             | SHA-256 digest, exactly 32 bytes.                          |
+| `canonicalization_version` | positive `smallint NOT NULL` | Selects the canonical envelope version used for the event. |
 
-Verification is read-only. For partial-range verification, the verifier needs an approved trusted starting point; without one, it can establish only internal consistency from the chosen start, not completeness relative to an external source.
+Add a separate singleton chain-head table holding the global chain key, last position, and last hash. Keep event rows append-only; only this separate head row is advanced by normal appends. Retain the event primary key and add a unique constraint/index for `chain_position`; add constraints for 32-byte hash lengths and positive canonicalization version.
 
-A consistent database snapshot is a recommendation if verification must describe one point in time. The SRS does not specify snapshot or duration guarantees.
+### Concurrent append and transaction boundary
 
-### Application-level append-only versus database-level protection
+Infrastructure serializes appends through the singleton head row using PostgreSQL `SELECT ... FOR UPDATE`. In one database transaction it:
 
-Application-level append-only behavior means supported service operations append records and do not offer ordinary edits or deletes (`SEC-A01`). It does not make database rows immutable against a sufficiently privileged operator.
+1. Locks and reads the current head.
+2. Assigns the next `chain_position` and uses the head hash as `previous_hash`.
+3. Computes the event hash.
+4. Inserts the event and updates the head.
+5. Commits both changes atomically.
 
-Database permissions, constraints, and triggers can reduce accidental or application-level modification. For example, a runtime database role could be restricted from updating/deleting event rows while a separate chain-head record is updated through narrowly scoped permissions. However, a database owner or superuser may bypass such controls or rewrite records and hashes. These measures are defense-in-depth, not proof against privileged database modification.
+The row lock is held until commit or rollback. The unique position constraint is a second integrity check. A failure or cancellation rolls back the transaction; exceptions are not converted into success. No automatic retries are added. An uncertain commit can still leave the caller unsure whether the operation committed, and the design makes no exactly-once claim. Idempotency remains deferred under ADR-19.
 
-A SHA-256 chain detects changes relative to a trusted prior hash. On its own it does not prove event origin, completeness, confidentiality, trusted time, or non-repudiation. An actor capable of rewriting all relevant rows and hashes may create a new internally consistent chain.
+### Verification algorithm and response
 
-**Recommendation, not a requirement:** If the approved threat model includes privileged database rewriting, evaluate separately controlled checkpoints or external anchoring (`REC-04`). This introduces external trust and operational complexity and is not assumed by the SRS.
+`GET /audit/verify` performs a read-only traversal of the **entire global chain** using a consistent database snapshot. The verifier:
+
+1. Starts at expected position `1` and the genesis sentinel.
+2. Reads events ordered by `chain_position`.
+3. Checks positions are contiguous.
+4. Checks each `previous_hash` equals the preceding verified digest.
+5. Recomputes each event hash using that row's `canonicalization_version` and compares it to `event_hash`.
+6. Compares the final position and digest with the chain-head row.
+
+An initialized empty chain (head position `0`, genesis hash, no events) is valid. Missing head state or disagreement between the events and head is invalid. The response reports verification outcome, not a server fault, when the chain is inconsistent. A recommended result shape is:
+
+```json
+{
+  "isValid": false,
+  "checkedEventCount": 17,
+  "firstInconsistency": {
+    "chainPosition": 12,
+    "eventId": "2f7c18af-61ad-40d2-8b39-fcae0b07c026",
+    "violation": "EventHashMismatch"
+  }
+}
+```
+
+For a valid or empty chain, `isValid` is `true` and `firstInconsistency` is `null`. For a missing position, `eventId` may be null while the expected `chainPosition` and violation are reported. Violation types should distinguish at least sequence gaps, previous-hash mismatch, event-hash mismatch, head mismatch, invalid genesis/missing head, and unsupported canonicalization version. An inability to access the database is an operational error, not an `isValid: false` chain result.
+
+Full verification is O(n); no performance or availability target is implied. A consistent snapshot prevents one verification run from observing a mixture of database states during concurrent appends.
+
+### Tampering demonstration and security limits
+
+In the dedicated PostgreSQL integration database, append a valid event, then use a privileged test connection to change its payload to another valid JSON object without changing its hashes. `GET /audit/verify` should return `isValid: false` and identify that event as the first `EventHashMismatch`. Tests should also cover a broken previous hash, a missing middle or tail position, and a chain-head mismatch. The direct database mutation is a test demonstration, not an application update operation.
+
+The hash chain detects changes relative to the stored chain state; it does not authenticate the actor or event source, prove completeness, provide confidentiality or trusted time, or prevent deletion of the entire chain. A privileged database administrator able to rewrite all events, hashes, positions, and the head can create a new internally consistent chain. External trusted checkpoints are a future enhancement only and are not part of this design (`REC-04`).
+
+### Migration precondition
+
+Existing PostgreSQL test or development records may exist. Before generating the hash-chain migration, inspect the intended database and obtain explicit migration/reset approval. Do not silently backfill existing events with an invented historical order. The initial chain migration requires an empty `audit_events` table unless a separate backfill policy is approved. Migration ownership and operational procedures remain open under ADR-14.
 
 ## 6. PostgreSQL and EF Core
 
 - Keep EF Core entities and DbContext inside Infrastructure.
-- Use EF Core for mappings, ordinary query execution, and migrations.
-- Use PostgreSQL constraints for approved uniqueness and chain-position invariants.
+- Use EF Core for mappings, ordinary query execution, and migrations; keep canonicalization rules independent of EF Core.
+- Use PostgreSQL `bytea` for `previous_hash` and `event_hash`, each exactly 32 bytes, and a positive small integer for `canonicalization_version`.
+- Enforce unique 1-based `chain_position`; keep the global chain head in a separate singleton table.
+- Use PostgreSQL constraints for approved uniqueness, digest lengths, positive versions, and chain-position invariants.
 - Use bounded result retrieval and parameterized queries.
 - Add indexes only after the actual query contract is approved.
 - Keep event-row behavior append-only through the application; separate any mutable chain-head bookkeeping.
 - Use asynchronous database I/O and propagate cancellation, consistent with `NFR-X02`.
 
-EF Core migrations are the proposed schema-evolution mechanism. Migration ownership, deployment timing, environment process, and recovery need operational decisions (`OPS-R04`). Running schema-changing migrations implicitly at application startup is not assumed.
+EF Core migrations are the proposed schema-evolution mechanism. Running schema-changing migrations implicitly at application startup is not assumed. Migration ownership, deployment timing, environment process, and recovery remain open under `OPS-R04` and ADR-14.
+
+### Approved hash-chain implementation sequence
+
+1. Inspect the intended PostgreSQL database and determine whether `audit_events` contains records. Obtain explicit migration/reset approval before generating a chain migration. Require an empty table unless a separate backfill policy is approved; do not infer historical order.
+2. Evaluate a maintained RFC 8785 JCS implementation. Keep the dependency decision open until review; if none is approved, implement the narrowly defined profile and validate it against standard vectors.
+3. Implement and test Domain canonicalization rules, including recursive duplicate-property rejection and numeric compatibility, and ensure the Application truncates timestamps to microsecond precision before creating the Domain event.
+4. Add chain metadata and the singleton head schema only after the data/migration precondition is resolved.
+5. Implement Infrastructure append coordination with the head-row lock and one transaction for event insert plus head advancement; add no automatic retries.
+6. Implement full-chain verification over a consistent PostgreSQL snapshot and expose the approved `GET /audit/verify` contract in the API layer.
+7. Verify deterministic hashing, concurrent appends, transaction rollback, valid and empty chains, tampering, missing positions, and head mismatches with unit and PostgreSQL integration tests.
+
+The sequence is a plan, not evidence that any step or acceptance criterion has been completed.
 
 ## 7. Scenario B accommodation
 
@@ -348,6 +404,7 @@ This design does not define regulator roles, permissions, endpoints, reports, re
 ### Security and validation
 
 - Authentication and authorization policies are not specified; do not invent roles or select a regulator access model (`SCP-04`, `SCP-05`, `SEC-X01`).
+- Hash-chain integrity does not authenticate actor identity or event source; trusted actor identity remains a separate authentication/authorization concern under ADR-13.
 - Validate external input against the approved event/query contract.
 - Protect sensitive data and avoid logging payloads by default (`SEC-A03`, `SEC-X01`, `NFR-X03`).
 - Use least-privilege database identities where feasible. Runtime and migration privileges should be considered separately.
@@ -382,52 +439,52 @@ No numeric performance, availability, or recovery targets are introduced (`NFR-A
 
 ## 10. Testing strategy
 
-- **AuditLog.UnitTests:** Test Domain invariants, canonicalization, hash determinism, chain-link validation, and Application orchestration.
-- **AuditLog.IntegrationTests:** Test PostgreSQL mappings, transactions, migrations, approved query behavior, append/verification, and concurrency.
-- **API integration tests:** Test approved routes, input validation, serialization, error mapping, and pagination.
+- **AuditLog.UnitTests:** Test Domain invariants, JCS standard vectors, canonical envelope ordering/encoding, timestamp precision, null handling, duplicate-name rejection, numeric-profile rejection, deterministic hashes, and chain-link validation.
+- **AuditLog.IntegrationTests:** Against PostgreSQL, test mappings and constraints, full-chain verification, empty-chain behavior, concurrent appends and contiguous positions, atomic event/head persistence and rollback, and database tampering/missing-record detection.
+- **API integration tests:** Test the approved `GET /audit/verify` route and its verification-result contract; a tampered chain must return `isValid: false`, not a server-error result.
 - **Operational tests:** Test migrations, restore, health checks, and monitoring only when their required behavior and ownership are defined.
 
-PostgreSQL-specific locking and isolation behavior should be tested against PostgreSQL, not only an in-memory substitute. Do not test an unapproved event contract, pagination model, retention rule, or Scenario C behavior. Map each approved SRS requirement to implementation tasks, acceptance criteria, and test cases as described in the SRS traceability approach (`NFR-X04`, `AC-X01`).
+PostgreSQL-specific `SELECT FOR UPDATE`, transaction, and snapshot behavior must be tested against PostgreSQL, not an in-memory substitute. Tampering demonstrations use a privileged test connection to modify a valid event field directly; they do not add an application update operation. Do not treat these planned tests as evidence that AC-A02, AC-A05, or AC-A06 has passed. Map implemented behavior and executed test evidence to requirements as described in the SRS traceability approach (`NFR-X04`, `AC-X01`).
 
 ## 11. Architecture decision register
 
-| ID     | Decision                          | Alternatives and trade-offs                                                                                                                     | Status                                                                                                                           |
-| ------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| ADR-01 | Layering and dependency direction | Direct cross-project dependencies are simpler initially but increase coupling; inward dependencies preserve isolation and testability.          | Recommendation: Use the dependency rules in Section 2.                                                                           |
-| ADR-02 | Event contract                    | Approve the candidate fields, revise them, or define another schema. Additional fields increase context but also privacy and validation burden. | Initial project-level assumptions recorded in ADR-17; stakeholder confirmation remains open (`FR-A06`).                          |
-| ADR-03 | Payload representation            | `jsonb` is flexible and queryable; rigid fields are more constrained; arbitrary payloads complicate validation and canonicalization.            | Open: Approve payload structure, versioning, and query needs.                                                                    |
-| ADR-04 | Timestamp authority               | Caller time may reflect source occurrence but may be inaccurate; service time is controlled but may not represent source time.                  | Initial project-level assumption recorded in ADR-17; stakeholder confirmation remains open.                                      |
-| ADR-05 | Chain scope                       | Global chain is simpler to order but contended; partitioned chains reduce contention but require partition and verification rules.              | Stakeholder approval required (`SEC-A05`, `REC-02`).                                                                             |
-| ADR-06 | Canonical hash format             | Ad hoc serialization is fragile; a versioned canonical envelope is stable but must be specified and tested.                                     | Proposed direction; exact format remains open under ADR-18 (`SEC-A04`, `REC-01`).                                                |
-| ADR-07 | Chain coordination                | Locking serializes writes; optimistic concurrency may require retries; stronger isolation has different contention costs.                       | Recommendation: Evaluate chain-head locking in one transaction; decide after scope/workload clarification (`NFR-A02`, `REC-03`). |
-| ADR-08 | Retry and idempotency             | Blind retries risk duplicates; idempotency changes the request contract; surfacing uncertain outcomes requires caller reconciliation.           | Open decision under ADR-19; append contract is not finalized.                                                                    |
-| ADR-09 | Pagination                        | Offset pagination is familiar but may shift during appends; cursor pagination can be stable but adds token and ordering complexity.             | Open: Approve pagination contract (`FR-A03`).                                                                                    |
-| ADR-10 | Verification mode                 | Synchronous verification is simpler; long-running verification needs operation lifecycle and state.                                             | Open: Decide scope and response-time expectations.                                                                               |
-| ADR-11 | Trusted checkpoints               | Internal chain is simpler but weaker against full database rewrite; external checkpoints add trust and operational dependencies.                | Recommendation: Evaluate only if the threat model requires it (`REC-04`).                                                        |
-| ADR-12 | Scenario B policies               | Retention, archive, redaction, and export choices affect integrity, privacy, and recovery.                                                      | Stakeholder approval required before feature behavior is fixed (`FR-B01–FR-B05`).                                                |
-| ADR-13 | Identity and authorization        | Identity provider and permissions vary; selecting roles without requirements invents policy.                                                    | Stakeholder approval required (`SCP-05`, `SEC-X01`).                                                                             |
-| ADR-14 | Migration operations              | Startup migrations are convenient but blur deployment privilege and failure behavior; controlled deployment migrations add operational steps.   | Recommendation: Use an explicit reviewed process; operations ownership remains open (`OPS-R04`).                                 |
-| ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                      |
-| ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                   |
-| ADR-17 | Initial Audit Event Contract      | Required fields and service-generated values provide a consistent baseline; final business confirmation may require revisions.                  | Accepted — Initial project-level assumptions; stakeholder confirmation remains open.                                             |
-| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Proposed — Not approved for implementation.                                                                                      |
-| ADR-19 | Event idempotency                 | Idempotency keys can prevent duplicate effects but introduce request-contract and retention considerations.                                     | Proposed — Open decision.                                                                                                        |
+| ID     | Decision                          | Alternatives and trade-offs                                                                                                                     | Status                                                                                                                                                                      |
+| ------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADR-01 | Layering and dependency direction | Direct cross-project dependencies are simpler initially but increase coupling; inward dependencies preserve isolation and testability.          | Recommendation: Use the dependency rules in Section 2.                                                                                                                      |
+| ADR-02 | Event contract                    | Approve the candidate fields, revise them, or define another schema. Additional fields increase context but also privacy and validation burden. | Initial project-level assumptions recorded in ADR-17; stakeholder confirmation remains open (`FR-A06`).                                                                     |
+| ADR-03 | Payload representation            | `jsonb` is flexible and queryable; rigid fields are more constrained; arbitrary payloads complicate validation and canonicalization.            | Open: Approve payload structure, versioning, and query needs.                                                                                                               |
+| ADR-04 | Timestamp authority               | Caller time may reflect source occurrence but may be inaccurate; service time is controlled but may not represent source time.                  | Initial project-level assumption recorded in ADR-17; stakeholder confirmation remains open.                                                                                 |
+| ADR-05 | Chain scope                       | Global chain gives a single order but serializes appends; partitioned chains require additional identity and verification rules.                | Approved: one global chain, 1-based position, and fixed zero-byte genesis sentinel (`SEC-A05`, `REC-02`).                                                                   |
+| ADR-06 | Canonical hash format             | Ad hoc serialization is fragile; versioned JCS supports deterministic verification and future compatibility.                                    | Approved: SHA-256 over UTF-8 bytes of the version-1 JCS envelope as specified in ADR-18; implementation selection and profile validation remain open (`SEC-A04`, `REC-01`). |
+| ADR-07 | Chain coordination                | Head-row locking serializes writes; optimistic concurrency would require different conflict/retry behavior.                                     | Approved: PostgreSQL singleton-head `SELECT FOR UPDATE` and atomic event/head transaction; no automatic retries (`NFR-A02`).                                                |
+| ADR-08 | Retry and idempotency             | Blind retries risk duplicates; idempotency changes the request contract; surfacing uncertain outcomes requires caller reconciliation.           | No automatic retries approved; idempotency and uncertain-commit behavior remain open under ADR-19.                                                                          |
+| ADR-09 | Pagination                        | Offset pagination is familiar but may shift during appends; cursor pagination can be stable but adds token and ordering complexity.             | Open: Approve pagination contract (`FR-A03`).                                                                                                                               |
+| ADR-10 | Verification mode                 | Full-chain synchronous verification is simple but O(n); background verification needs operation lifecycle and state.                            | Approved: consistent-snapshot full-chain verification at `GET /audit/verify`; tampering is an `isValid: false` result.                                                      |
+| ADR-11 | Trusted checkpoints               | External checkpoints add trust and operational dependencies beyond an internally consistent chain.                                              | Deferred future enhancement only; not part of current design (`REC-04`).                                                                                                    |
+| ADR-12 | Scenario B policies               | Retention, archive, redaction, and export choices affect integrity, privacy, and recovery.                                                      | Stakeholder approval required before feature behavior is fixed (`FR-B01–FR-B05`).                                                                                           |
+| ADR-13 | Identity and authorization        | Identity provider and permissions vary; selecting roles without requirements invents policy.                                                    | Stakeholder approval required (`SCP-05`, `SEC-X01`).                                                                                                                        |
+| ADR-14 | Migration operations              | Startup migrations are convenient but blur deployment privilege and failure behavior; controlled deployment migrations add operational steps.   | Explicit reviewed process remains recommended; inspect data and obtain migration/reset approval before chain migration (`OPS-R04`).                                         |
+| ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                                                                 |
+| ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                                                              |
+| ADR-17 | Initial Audit Event Contract      | Required fields and service-generated values provide a consistent baseline; final business confirmation may require revisions.                  | Accepted — Initial project-level assumptions; timestamp truncated to microseconds before Domain event creation.                                                             |
+| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved design: version-1 JCS envelope and SHA-256; JCS implementation and numeric-profile review remain open.                                                             |
+| ADR-19 | Event idempotency                 | Idempotency keys can prevent duplicate effects but introduce request-contract and retention considerations.                                     | Deferred — Open decision; no idempotency behavior approved.                                                                                                                 |
 
 For the detailed rationale, alternatives, and decision history, refer to `docs/architecture-decisions.md`.
 
 ## 12. Implementation gates and remaining open decisions
 
-| Gate                             | Decision required before proceeding                                                                                                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Append/persistence contracts  | Use the initial ADR-17 assumptions as the implementation baseline; resolve remaining stakeholder questions, payload constraints, and duplicate/retry semantics before finalizing the external contract. |
-| 2. Chain persistence             | Approve chain scope, canonical hash envelope, initialization, ordering, and verification semantics.                                                                                                     |
-| 3. Query endpoints               | Approve filters, ordering, pagination style, and size limits.                                                                                                                                           |
-| 4. Scenario B implementation     | Approve retention, archival, redaction, and export policies, including integrity behavior.                                                                                                              |
-| 5. Access-control implementation | Approve identity, authorization, and sensitive-data policies.                                                                                                                                           |
-| 6. Scenario C implementation     | Clarify the business requirement and applicable obligations.                                                                                                                                            |
-| 7. Operational acceptance        | Define workload, availability, recovery, migration, backup/restore, health, and monitoring expectations.                                                                                                |
+| Gate                             | Decision required before proceeding                                                                                                                                           |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Append/persistence contracts  | Use ADR-17 as the baseline; enforce approved JCS duplicate-name and numeric-profile rules. Actor authentication and remaining event/payload policy questions remain separate. |
+| 2. Chain persistence             | Inspect intended database records and obtain migration/reset approval; evaluate JCS implementation; then implement the approved global-chain schema and transaction design.   |
+| 3. Query endpoints               | Approve filters, ordering, pagination style, and size limits.                                                                                                                 |
+| 4. Scenario B implementation     | Approve retention, archival, redaction, and export policies, including integrity behavior.                                                                                    |
+| 5. Access-control implementation | Approve identity, authorization, and sensitive-data policies.                                                                                                                 |
+| 6. Scenario C implementation     | Clarify the business requirement and applicable obligations.                                                                                                                  |
+| 7. Operational acceptance        | Define workload, availability, recovery, migration, backup/restore, health, and monitoring expectations.                                                                      |
 
-Until the relevant gate is satisfied, the associated architecture choice remains a recommendation or open decision—not a confirmed requirement.
+The hash-chain architecture choices above are approved, but their implementation and acceptance tests are not complete. Until each remaining gate is satisfied, the associated implementation detail remains open; architecture approval does not change original SRS statuses or imply acceptance.
 
 ## 13. Relationship to other documents
 

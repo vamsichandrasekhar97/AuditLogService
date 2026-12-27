@@ -532,6 +532,51 @@ The first full integration-test run had one failure in the database-unavailable 
 
 ---
 
+## AI-009: Hash-chain architecture documentation and decision approval
+
+**Date:** 27 December 2026
+**Project:** AuditLogService
+**Phase:** Hash-Chain Architecture Documentation — Scenario A
+**AI Tool:** GitHub Copilot Chat — Agent mode
+
+### Objective
+
+Document the reviewed and human-approved hash-chain architecture decisions for AuditLogService.
+
+### Prompt Summary
+
+Copilot was instructed to update the architecture documentation to reflect the approved hash-chain design, verification workflow, persistence requirements, security limitations, migration prerequisites, implementation sequence, and related ADR decisions. The task was restricted to documentation. This is a prompt summary, not a verbatim prompt transcript.
+
+### AI Contribution
+
+- Updated the architecture and ADR documentation to capture the approved global SHA-256 hash chain, versioned JCS canonicalization approach, genesis hash, and chain positions.
+- Documented PostgreSQL chain-head locking, atomic transaction boundaries, verification behavior, tampering detection, security limitations, and migration prerequisites.
+- Recorded the approved `GET /audit/verify` route and the remaining implementation and migration gates.
+
+### Files Modified
+
+- `docs/architecture.md`
+- `docs/architecture-decisions.md`
+
+### Human Review
+
+The human reviewed the proposed changes, identified documentation issues, and corrected the missing timestamp invariant, malformed implementation-sequence numbering, and ADR status wording. The human approved the final documentation.
+
+### Scope Confirmation
+
+No source code, tests, project files, database migrations, or requirements files were modified as part of this documentation task.
+
+### Validation Performed
+
+- `git diff --check` completed successfully.
+- No application tests were run because this was a documentation-only change.
+
+### Related Git Commit
+
+Pending — update this reference after the architecture documentation and AI usage log are committed.
+
+---
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.
