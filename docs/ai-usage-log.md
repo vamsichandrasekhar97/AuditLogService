@@ -589,7 +589,9 @@ No source code, tests, project files, database migrations, or requirements files
 - **Human review:** Reviewed the actual Git diff and confirmed that the documented envelope matches the approved technical decisions. Confirmed that numeric compatibility, PostgreSQL `jsonb` round-trip behavior, and JCS implementation selection remain unresolved and must be settled before implementation.
 - **Decision:** Accepted after human review.
 - **Validation performed:** `git diff --check` completed successfully. Documentation-only change; no build or tests run.
-- **Related Git commit:** Pending.
+- **Related Git commit:**
+
+`2b3ae98` – `docs: finalize versioned hash envelope contract`
 
 # 6. Future AI-Assisted Activities
 
