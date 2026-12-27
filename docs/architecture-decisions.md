@@ -37,7 +37,7 @@
 | ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                                                                  |
 | ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                                                               |
 | ADR-17 | Initial Audit Event Contract      | Required fields and service-generated values provide a consistent baseline; final business confirmation may require revisions.                  | Accepted — Initial project-level assumptions; see detailed record below.                                                                                                     |
-| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved technical design and exact version-1 envelope contract; JCS implementation selection and numeric compatibility/rejection behavior remain pending.                    |
+| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved version-1 envelope; Jcs.Net 0.2.0 selected for Infrastructure; PostgreSQL JSONB round-trip validation remains pending.                                             |
 | ADR-19 | Event idempotency                 | Idempotency keys can prevent duplicate effects but introduce request-contract and retention considerations.                                     | Deferred — Open decision; no idempotency behavior approved.                                                                                                                  |
 
 ### ADR-05: Global Chain Scope and Genesis
@@ -99,7 +99,7 @@ The following assumptions define the initial `AuditEvent` domain contract for im
 
 ### ADR-18: Hash Input and Canonicalization
 
-**Status:** Approved technical design and exact version-1 envelope contract — JCS implementation selection and numeric compatibility/rejection behavior pending
+**Status:** Approved technical design and exact version-1 envelope contract — Jcs.Net 0.2.0 selected; PostgreSQL JSONB round-trip validation pending
 **Proposed:** 26 December 2026
 **Approved:** 27 December 2026
 
@@ -119,12 +119,17 @@ The version-1 envelope contract below was explicitly approved by human review on
 
 The envelope includes all seven immutable `AuditEvent` fields shown above, `previousHash`, and `canonicalizationVersion`. It excludes the resulting event hash. RFC 8785 JCS determines property ordering, including UTF-16 code-unit ordering; no separate manual property-sorting algorithm is used. Encode the complete canonical JSON envelope as UTF-8 without a byte-order mark and compute SHA-256 over those bytes.
 
-Store `previous_hash` and `event_hash` as PostgreSQL `bytea`, exactly 32 bytes. The first event's previous hash is a reserved 32-byte all-zero sentinel. Duplicate JSON property names are rejected recursively. Numeric compatibility and rejection behavior must be resolved against RFC 8785 before implementation. Inputs must not be silently altered, and no additional numeric restrictions are approved by this decision.
+Store `previous_hash` and `event_hash` as PostgreSQL `bytea`, exactly 32 bytes. The first event's previous hash is a reserved 32-byte all-zero sentinel. Duplicate JSON property names are rejected recursively. Numeric values use RFC 8785's IEEE-754 binary64 profile. The implementation rejects negative zero, non-finite/out-of-range values, and non-zero inputs that underflow to zero as described below; it does not introduce other application-specific numeric restrictions. Canonicalization determines numeric spelling as RFC 8785 requires and does not mutate the stored payload.
 
-**Implementation decisions still open:**
+**Selected implementation and constraints:**
 
-1. Select a maintained JCS implementation and determine its dependency placement only after evaluation; no NuGet package has been selected. If none is approved, implement the narrowly defined profile and review/test it against RFC 8785 standard vectors.
-2. Resolve and test the selected implementation's RFC 8785 numeric compatibility and rejection behavior, including the effect of PostgreSQL `jsonb` storage and retrieval on canonical bytes. These behaviors must be settled before hashing is implemented.
+1. Use `Jcs.Net` version `0.2.0` only from the Infrastructure project. The Infrastructure-owned adapter calls `Jcs.Net.JsonCanonicalizer.CanonicalizeToUtf8(JsonElement)`; Domain remains independent of serialization packages. The adapter passes the original `JsonElement` directly to the library so its strict recursive duplicate-name detection sees duplicate properties, including escaped duplicate spellings. No parse-and-reserialize step or manual property sorting is used.
+2. When invoked by the future append persistence path, the adapter rejects negative zero, non-finite/out-of-range binary64 numbers, non-zero values that underflow to zero, U+0000 in JSON property names or string values, and nesting beyond 64 levels. The package supplies RFC 8785 canonicalization and its maximum-depth constraint; these input checks do not alter accepted payload values.
+3. PostgreSQL `jsonb` cannot store U+0000, so such property names and string values are rejected before persistence. The adapter is not yet wired into append persistence. `jsonb` round-trip equivalence of canonical bytes remains to be validated against PostgreSQL before hash-chain persistence is enabled.
+
+**Implementation validation still pending:**
+
+1. Validate canonical bytes after PostgreSQL `jsonb` storage and retrieval for the accepted payload profile. No PostgreSQL database was accessed as part of selecting the library or implementing this component.
 
 Chain scope/genesis and transaction coordination are recorded in ADR-05 and ADR-07. Verification semantics and route are recorded in ADR-10. This architecture approval does not mean hashing or any acceptance criterion has been implemented or validated.
 

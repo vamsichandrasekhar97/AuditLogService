@@ -19,9 +19,9 @@
 - The SRS identifiers referenced in this design are based on the requirements document.
 - The dependency diagram and project descriptions are consistent. `AuditLog.Api` may reference Infrastructure to compose dependency injection at startup, but controllers and Application use cases must not depend on Infrastructure types.
 - Application-level append-only behavior is distinguished from database-level protection. The former constrains supported service operations; it does not prevent sufficiently privileged database users from modifying records.
-- The hash-chain technical design is approved as documented in ADR-05, ADR-06, ADR-07, ADR-10, and ADR-18. JCS dependency selection and migration policy remain open; idempotency remains deferred under ADR-19.
+- The hash-chain technical design is approved as documented in ADR-05, ADR-06, ADR-07, ADR-10, and ADR-18. `Jcs.Net` 0.2.0 is selected for Infrastructure; PostgreSQL JSONB round-trip validation and migration policy remain open. Idempotency remains deferred under ADR-19.
 - Scenario B policies remain unresolved. Scenario C remains a business-clarification task, not a feature design.
-- The initial Scenario A event-field assumptions are recorded in ADR-17. The hash design is approved under ADR-18; JCS implementation/profile validation and idempotency remain open or deferred under ADR-18 and ADR-19.
+- The initial Scenario A event-field assumptions are recorded in ADR-17. The hash design is approved under ADR-18; JSONB round-trip validation remains open and idempotency remains deferred under ADR-19.
 
 ## SRS identifier inventory checked
 
@@ -212,7 +212,7 @@ The approved hash envelope includes all seven immutable `AuditEvent` fields, the
 
 The approved chain is global, ordered by monotonically increasing 1-based `chain_position`, and starts from a fixed 32-byte all-zero previous-hash sentinel. The hash columns are PostgreSQL `bytea` values exactly 32 bytes long; the canonicalization version is a positive small integer.
 
-JCS dependency selection remains open. A maintained implementation must be evaluated before proposing a package; if no suitable dependency is approved, a narrowly defined implementation must be reviewed and tested against standard vectors. Existing payload acceptance must be checked against the approved duplicate-name and numeric profile before implementation.
+`Jcs.Net` 0.2.0 is selected for Infrastructure only; Domain remains independent of serialization packages. The Infrastructure adapter uses the library's `JsonElement` API and strict recursive duplicate-property detection. The adapter rejects negative zero, numbers outside finite binary64 support or underflowing to zero, U+0000 in property names or string values, and nesting beyond 64 levels. PostgreSQL `jsonb` cannot store U+0000, so it is rejected before persistence. Canonical-byte equivalence after PostgreSQL `jsonb` storage and retrieval remains to be verified before hash-chain persistence is enabled.
 
 ### Layer responsibilities
 
@@ -226,7 +226,7 @@ Application must not depend on EF Core or manage EF Core transactions directly. 
 
 ### Deferred decisions
 
-Idempotency and system principal naming remain separate decisions. The JCS library/implementation and migration treatment of any existing event rows remain open; no historical ordering may be invented.
+Idempotency and system principal naming remain separate decisions. PostgreSQL `jsonb` round-trip validation and migration treatment of any existing event rows remain open; no historical ordering may be invented. `Jcs.Net` 0.2.0 is selected, but the canonicalizer is not yet wired into append persistence.
 
 **Related decisions:** ADR-17, ADR-18, ADR-19.
 
@@ -268,13 +268,13 @@ Field encoding rules:
 - Duplicate property names are rejected recursively. Numeric values must conform to RFC 8785's JCS profile. The implementation must reject values it cannot canonicalize under that profile rather than silently changing them.
 - Encode the complete canonical envelope as UTF-8 without a byte-order mark. Compute SHA-256 over those bytes. Store the resulting digest as 32 bytes; lowercase hex is a textual representation only.
 
-The JCS implementation has not been selected. Evaluate a maintained implementation before proposing a NuGet dependency. If no suitable dependency is approved, implement only the agreed profile and review it against RFC 8785 standard vectors and project-specific edge cases before hashing persisted events. No package is selected by this document.
+`Jcs.Net` 0.2.0 is selected and referenced only by `AuditLog.Infrastructure`. The adapter uses `JsonCanonicalizer.CanonicalizeToUtf8(JsonElement)` directly, without manual property sorting or parse-and-reserialize before duplicate detection. It applies the approved input checks for negative zero, unsupported binary64 values, underflow to zero, U+0000, and the 64-level nesting limit. PostgreSQL `jsonb` rejects U+0000; the adapter rejects it before persistence. Unit tests cover the adapter's canonical bytes and rejection behavior. PostgreSQL `jsonb` round-trip equivalence remains unvalidated and must be tested before hash-chain persistence is enabled.
 
 ### Timestamp precision and event compatibility
 
 PostgreSQL persists the timestamp as `timestamptz(6)`. The Application must normalize the UTC `TimeProvider` timestamp by truncating sub-microsecond precision **before** creating the Domain event. The same normalized instant is used for the Domain event, append result, persistence, and hash input. This avoids hashing a 100-nanosecond value that PostgreSQL later stores at microsecond precision.
 
-The current Domain payload validation only requires an object root. Before implementing JCS hashing, payload validation must also reject duplicate property names recursively and ensure numeric values conform to the approved JCS profile on every event-creation path. This approved hash profile does not select a payload schema, impose new size limits, or settle sensitive-data policy.
+The current Domain payload validation only requires an object root. The Infrastructure adapter rejects duplicate property names recursively and enforces the approved numeric profile when it is invoked, but it is not yet wired into append persistence. Before the append path is implemented, ensure these checks occur before persistence on every supported path while keeping Domain independent of serialization packages. This approved hash profile does not select a payload schema, impose new size limits, or settle sensitive-data policy.
 
 ### Global chain and genesis behavior
 
@@ -369,8 +369,8 @@ EF Core migrations are the proposed schema-evolution mechanism. Running schema-c
 ### Approved hash-chain implementation sequence
 
 1. Inspect the intended PostgreSQL database and determine whether `audit_events` contains records. Obtain explicit migration/reset approval before generating a chain migration. Require an empty table unless a separate backfill policy is approved; do not infer historical order.
-2. Evaluate a maintained RFC 8785 JCS implementation. Keep the dependency decision open until review; if none is approved, implement the narrowly defined profile and validate it against standard vectors.
-3. Implement and test Domain canonicalization rules, including recursive duplicate-property rejection and numeric compatibility, and ensure the Application truncates timestamps to microsecond precision before creating the Domain event.
+2. Implement and test the Infrastructure-owned JCS adapter using the selected `Jcs.Net` 0.2.0 API; preserve the Domain's independence from serialization packages and validate against RFC 8785 standard vectors.
+3. Enforce the approved duplicate-name, numeric, U+0000, and nesting constraints before persistence, and ensure the Application truncates timestamps to microsecond precision before creating the Domain event.
 4. Add chain metadata and the singleton head schema only after the data/migration precondition is resolved.
 5. Implement Infrastructure append coordination with the head-row lock and one transaction for event insert plus head advancement; add no automatic retries.
 6. Implement full-chain verification over a consistent PostgreSQL snapshot and expose the approved `GET /audit/verify` contract in the API layer.
@@ -467,7 +467,7 @@ PostgreSQL-specific `SELECT FOR UPDATE`, transaction, and snapshot behavior must
 | ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                                                                 |
 | ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                                                              |
 | ADR-17 | Initial Audit Event Contract      | Required fields and service-generated values provide a consistent baseline; final business confirmation may require revisions.                  | Accepted — Initial project-level assumptions; timestamp truncated to microseconds before Domain event creation.                                                             |
-| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved design: version-1 JCS envelope and SHA-256; JCS implementation and numeric-profile review remain open.                                                             |
+| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved version-1 JCS envelope and SHA-256; `Jcs.Net` 0.2.0 selected; PostgreSQL JSONB round-trip validation remains pending.                                               |
 | ADR-19 | Event idempotency                 | Idempotency keys can prevent duplicate effects but introduce request-contract and retention considerations.                                     | Deferred — Open decision; no idempotency behavior approved.                                                                                                                 |
 
 For the detailed rationale, alternatives, and decision history, refer to `docs/architecture-decisions.md`.
@@ -477,7 +477,7 @@ For the detailed rationale, alternatives, and decision history, refer to `docs/a
 | Gate                             | Decision required before proceeding                                                                                                                                           |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Append/persistence contracts  | Use ADR-17 as the baseline; enforce approved JCS duplicate-name and numeric-profile rules. Actor authentication and remaining event/payload policy questions remain separate. |
-| 2. Chain persistence             | Inspect intended database records and obtain migration/reset approval; evaluate JCS implementation; then implement the approved global-chain schema and transaction design.   |
+| 2. Chain persistence             | Inspect intended database records and obtain migration/reset approval; validate the PostgreSQL JSONB canonical-byte round trip; then implement the approved global-chain schema and transaction design. |
 | 3. Query endpoints               | Approve filters, ordering, pagination style, and size limits.                                                                                                                 |
 | 4. Scenario B implementation     | Approve retention, archival, redaction, and export policies, including integrity behavior.                                                                                    |
 | 5. Access-control implementation | Approve identity, authorization, and sensitive-data policies.                                                                                                                 |

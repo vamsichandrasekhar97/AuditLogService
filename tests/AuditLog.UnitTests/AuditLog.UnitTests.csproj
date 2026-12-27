@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AuditLog.Application\AuditLog.Application.csproj" />
     <ProjectReference Include="..\..\src\AuditLog.Domain\AuditLog.Domain.csproj" />
+    <ProjectReference Include="..\..\src\AuditLog.Infrastructure\AuditLog.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

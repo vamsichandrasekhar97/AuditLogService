@@ -593,6 +593,34 @@ No source code, tests, project files, database migrations, or requirements files
 
 `2b3ae98` – `docs: finalize versioned hash envelope contract`
 
+## AI-011 — Implement Infrastructure JCS Canonicalizer
+
+- **Task:** Add the RFC 8785 canonicalization adapter for the approved AuditEvent hash envelope.
+- **Date:** 27 December 2026
+- **AI tool/mode:** GitHub Copilot Chat — Agent mode.
+- **Prompt summary:** Install the approved `Jcs.Net` 0.2.0 package in Infrastructure only; implement a small adapter and focused tests for canonical bytes and strict input handling; update ADR-18 and this log. Do not implement the hash chain or access PostgreSQL.
+- **AI contribution:** Added an Infrastructure adapter using the package's `JsonCanonicalizer.CanonicalizeToUtf8(JsonElement)` API. Added recursive checks for negative zero, non-finite/out-of-range and underflowing numbers, U+0000, and the 64-level nesting limit. Duplicate property detection is performed by Jcs.Net on the original `JsonElement`. Added tests for RFC canonical bytes, UTF-16 ordering, escaping, nested data, duplicate keys, numeric cases, U+0000, and depth.
+- **Files created/modified:**
+  - `src/AuditLog.Infrastructure/AuditLog.Infrastructure.csproj` — added `Jcs.Net` 0.2.0.
+  - `src/AuditLog.Infrastructure/Hashing/AuditEventCanonicalizer.cs`
+  - `tests/AuditLog.UnitTests/AuditLog.UnitTests.csproj` — added Infrastructure project reference.
+  - `tests/AuditLog.UnitTests/Infrastructure/Hashing/AuditEventCanonicalizerTests.cs`
+  - `docs/architecture-decisions.md` — recorded the selected package, adapter constraints, PostgreSQL JSONB U+0000 restriction, and pending JSONB round-trip validation.
+  - `docs/architecture.md` — updated directly related implementation status and sequence to reflect the selected package.
+  - `docs/ai-usage-log.md`
+- **Review performed:** The focused review confirmed the adapter uses the Jcs.Net 0.2.0 `JsonElement` API on the original input, leaving RFC 8785 property ordering and recursive duplicate-name detection to the library. It confirmed the negative-zero sign-bit check, finite binary64 range check, underflow detection, U+0000 validation, and 64-container-level limit. Review corrections clarified the U+0000 exception parameter name, added nested U+0000 cases, corrected stale JCS-selection status in the architecture documentation, and clarified that canonicalization is not yet wired into append persistence. Human approval remains pending.
+- **Scope confirmation:** No Domain/API behavior, hash-chain persistence, migrations, or requirements were changed. No PostgreSQL database was connected to, modified, or tested.
+- **Validation performed:**
+  - `dotnet add .\src\AuditLog.Infrastructure\AuditLog.Infrastructure.csproj package Jcs.Net --version 0.2.0` — package installed and restore succeeded.
+  - `dotnet test .\tests\AuditLog.UnitTests\AuditLog.UnitTests.csproj` — blocked by the repository's Source Link revision error.
+  - `dotnet test .\tests\AuditLog.UnitTests\AuditLog.UnitTests.csproj -p:SuppressImplicitGitSourceLink=true` — final review run passed: 55 passed, 0 failed, 0 skipped.
+  - `dotnet build .\AuditLogService.sln -p:SuppressImplicitGitSourceLink=true` — final review build succeeded: 0 warnings, 0 errors.
+  - `git diff --check` — passed.
+  - PostgreSQL integration tests were not run because database access was explicitly out of scope.
+- **Related Git Commit:**
+
+  `feat: implement infrastructure JCS canonicalizer`
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.
