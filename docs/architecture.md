@@ -4,7 +4,7 @@
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Status                   | Approved technical baseline for the hash-chain design; remaining open items noted                                                   |
 | Basis                    | Current Software Requirements Specification (SRS) and repository instructions                                                       |
-| Implementation status    | Domain/Application append flow and PostgreSQL persistence are implemented; hash-chain and verification functionality remain pending |
+| Implementation status    | AI-017 implemented atomic hash-chain append; AI-018 implemented the full-chain evaluator, Application use case, and `GET /audit/verify` endpoint. PostgreSQL acceptance/runtime validation remains outstanding. |
 | Parent decision document | `docs/architecture-decisions.md`                                                                                                    |
 
 ## Design labels
@@ -63,7 +63,9 @@ The repository also specifies .NET 10, ASP.NET Core, PostgreSQL, EF Core, SHA-25
 
 The SRS retains its original wording and status labels. Human-approved architecture decisions settle the technical hash-chain design choices documented here; they do not amend the SRS or establish that any acceptance criterion has been validated. Event/business details, API contracts beyond the approved verification route, operational targets, Scenario B policies, and Scenario C requirements remain subject to their existing clarifications.
 
-**SRS status note:** `requirements.md` still marks verification semantics and chain scope as needing clarification/blocking, and AC-A02 still describes scope/result format as blocking. The approvals documented here resolve those technical design choices for this assessment. The requirements document is intentionally left unchanged, and implementation and acceptance testing remain outstanding.
+**SRS status note:** `requirements.md` still marks verification semantics and chain scope as needing clarification/blocking, and AC-A02 still describes scope/result format as blocking. The approvals documented here resolve those technical design choices for this assessment; they do not amend the requirements or formally accept AC-A02. The requirements document is intentionally left unchanged. AI-017 implemented atomic hash-chain append; AI-018 implemented the full-chain evaluator, Application use case, and `GET /audit/verify` endpoint. Acceptance and runtime validation remain outstanding.
+
+**AI-018 validation and deployment limitations:** PostgreSQL runtime snapshot, concurrency, and tampering verification has not been performed. The existing migration and model snapshot do not yet contain the chain schema. Database deployment remains subject to inspection, explicit approval, and the empty-table preconditions documented under ADR-14. Authorization for external exposure remains unresolved under ADR-13.
 
 ## 2. Proposed architecture
 
@@ -329,7 +331,7 @@ The row lock is held until commit or rollback. The unique position constraint is
 2. Reads events ordered by `chain_position`.
 3. Checks positions are contiguous.
 4. Checks each `previous_hash` equals the preceding verified digest.
-5. Recomputes each event hash using that row's `canonicalization_version` and compares it to `event_hash`.
+5. Recomputes each event hash using the existing ADR-18 calculator for supported canonicalization version 1 and compares it to `event_hash`. Unsupported versions are integrity failures and are never passed to the version-1 calculator.
 6. Compares the final position and digest with the chain-head row.
 
 An initialized empty chain (head position `0`, genesis hash, no events) is valid. Missing head state or disagreement between the events and head is invalid. The response reports verification outcome, not a server fault, when the chain is inconsistent. A recommended result shape is:
@@ -349,6 +351,12 @@ An initialized empty chain (head position `0`, genesis hash, no events) is valid
 For a valid or empty chain, `isValid` is `true` and `firstInconsistency` is `null`. For a missing position, `eventId` may be null while the expected `chainPosition` and violation are reported. Violation types should distinguish at least sequence gaps, previous-hash mismatch, event-hash mismatch, head mismatch, invalid genesis/missing head, and unsupported canonicalization version. An inability to access the database is an operational error, not an `isValid: false` chain result.
 
 Full verification is O(n); no performance or availability target is implied. A consistent snapshot prevents one verification run from observing a mixture of database states during concurrent appends.
+
+**AI-018 implementation status:** The Application owns `IAuditChainVerifier`, `VerifyAuditChainUseCase`, and the verification result/inconsistency types. Infrastructure reads events in chain-position order and the chain head in one read-only PostgreSQL `Repeatable Read` transaction; transaction lifetime includes both reads and verification. It checks the genesis/head state, contiguous positions, previous-hash links, event hashes using the existing ADR-18 version-1 calculator, and the final chain-head position/digest. It returns only the first integrity inconsistency. The empty chain is valid only when the global head exists at position 0 with the zero sentinel. The API exposes `GET /audit/verify`; chain integrity failures return HTTP 200 with the result, while database/operational exceptions remain errors handled as HTTP 500.
+
+The response fields `isValid`, `checkedEventCount`, and `firstInconsistency`, including `chainPosition`, optional `eventId`, and a violation name, are an implementation choice based on the architecture recommendation, not a newly approved stakeholder wire contract. Authorization remains unresolved under ADR-13; no custom policy was introduced, and external exposure requires an approved access-control decision.
+
+**AI-018 validation and limits:** The evaluator and application use-case delegation have focused unit coverage, and controller-level tests verify that valid and invalid verification results map to HTTP 200 responses. Source configuration specifies PostgreSQL `Repeatable Read` and a read-only transaction, but no PostgreSQL runtime verification, concurrency, or tampering test was run. The existing initial migration and model snapshot do not include the chain columns or `audit_chain_head`; no chain migration was generated or applied, and deployment remains subject to ADR-14's database inspection, explicit approval, and empty-table preconditions. Runtime connection configuration uses the conventional `ConnectionStrings:AuditLog` key and fails clearly when absent; this key is an implementation assumption.
 
 ### Tampering demonstration and security limits
 

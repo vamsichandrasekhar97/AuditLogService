@@ -777,6 +777,39 @@ test: protect auditlog_test from integration migrations
 - **Proposed Git commit subject:** `feat: implement atomic audit chain append`
 - **Related Git Commit:** Not committed.
 
+## AI-018 — Full-Chain Verification and API Endpoint
+
+- **Task:** Implement synchronous full global-chain verification and `GET /audit/verify` according to FR-A04 and ADR-10, reusing the existing ADR-18 hash calculator.
+- **Date:** 28 December 2026
+- **AI tool/mode:** GitHub Copilot SDK in VS Code — coding assistant.
+- **AI contribution:** Added Application-owned verification port, use case, result, inconsistency, and violation types; an Infrastructure verifier and independently testable evaluator; and an API controller/response with dependency-injection registration. Verification begins from position 1 and the 32-byte zero sentinel, checks contiguous positions, previous hashes, supported version-1 event hashes, and the final global head, and reports only the first inconsistency. Empty chains are valid only with the initialized position-0 zero-sentinel head. The event scan and head read are performed in one read-only PostgreSQL `Repeatable Read` transaction.
+- **Contract and decision traceability:** Implements the technical design in ADR-05 (global chain/genesis), ADR-10 (full synchronous verification and route), and ADR-18 (existing version-1 envelope/calculator, unchanged); keeps ADR-19 idempotency deferred and adds no retries or exactly-once behavior. The `isValid`, `checkedEventCount`, `firstInconsistency`, and optional event ID response shape follows the architecture recommendation as an implementation choice, not a newly approved stakeholder contract. FR-A04 remains at its existing SRS status; this implementation does not rewrite requirements status.
+- **API and access control:** Integrity failures are represented in the HTTP 200 verification result; database/operational errors are not converted into integrity failures and use the standard exception handling path. Runtime configuration assumes `ConnectionStrings:AuditLog` (or `ConnectionStrings__AuditLog`) and fails clearly if missing. Authorization remains unresolved under ADR-13; no custom policy was invented, and external exposure requires an approved access-control decision.
+- **Files created or modified:**
+  - `docs/architecture.md`
+  - `docs/ai-usage-log.md`
+  - `src/AuditLog.Api/AuditLog.Api.csproj`
+  - `src/AuditLog.Api/AuditLog.Api.http`
+  - `src/AuditLog.Api/Program.cs`
+  - `src/AuditLog.Api/Controllers/AuditChainVerificationResponse.cs`
+  - `src/AuditLog.Api/Controllers/AuditVerificationController.cs`
+  - `src/AuditLog.Application/AuditEvents/Verification/AuditChainInconsistency.cs`
+  - `src/AuditLog.Application/AuditEvents/Verification/AuditChainVerificationResult.cs`
+  - `src/AuditLog.Application/AuditEvents/Verification/AuditChainVerificationViolation.cs`
+  - `src/AuditLog.Application/AuditEvents/Verification/IAuditChainVerifier.cs`
+  - `src/AuditLog.Application/AuditEvents/Verification/VerifyAuditChainUseCase.cs`
+  - `src/AuditLog.Infrastructure/Persistence/Verification/AuditChainVerificationEvaluator.cs`
+  - `src/AuditLog.Infrastructure/Persistence/Verification/AuditChainVerifier.cs`
+  - `tests/AuditLog.UnitTests/Application/AuditEvents/Verification/VerifyAuditChainUseCaseTests.cs`
+  - `tests/AuditLog.UnitTests/Infrastructure/Persistence/Verification/AuditChainVerificationEvaluatorTests.cs`
+  - `tests/AuditLog.IntegrationTests/Api/AuditVerificationControllerTests.cs` — isolated controller mapping test; does not access PostgreSQL.
+- **Migration and database safety:** No database was accessed or changed; no migration was generated or applied. The existing initial migration and model snapshot do not include the chain columns or `audit_chain_head`. Runtime PostgreSQL validation remains blocked until a safe schema deployment is approved under ADR-14, including inspection, explicit migration/reset approval, and the empty-`audit_events` precondition. No PostgreSQL integration tests were run.
+- **Validation performed:** The first focused unit-test run exposed shared byte-array aliasing in synthetic records; the test data was corrected to mirror independently persisted hash columns. The focused verification unit-test rerun passed: 16 passed, 0 failed, 0 skipped. The isolated API controller mapping tests passed: 2 passed, 0 failed, 0 skipped; these tests call the controller directly and do not access PostgreSQL. `dotnet build .\AuditLogService.sln -p:SuppressImplicitGitSourceLink=true` succeeded with 0 warnings and 0 errors. `git diff --check` passed.
+- **Limitations:** The specified transaction isolation/read-only behavior is established by source inspection only; runtime snapshot consistency, PostgreSQL locking/concurrency, chain tampering detection against PostgreSQL, and endpoint execution against a prepared schema remain unverified. Authorization and external-exposure decisions remain unresolved.
+- **Review status:** Awaiting human review.
+- **Proposed Git commit subject:** `feat: add full audit chain verification endpoint`
+- **Related Git Commit:** Not committed.
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.

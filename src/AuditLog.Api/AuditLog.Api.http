@@ -4,3 +4,9 @@ GET {{AuditLog.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+### Verify the complete global audit chain
+GET {{AuditLog.Api_HostAddress}}/audit/verify
+Accept: application/json
+
+###
