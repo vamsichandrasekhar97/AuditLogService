@@ -1,4 +1,5 @@
 @AuditLog.Api_HostAddress = http://localhost:5290
+@nextPageToken = replace-with-nextPageToken-from-query-response
 
 GET {{AuditLog.Api_HostAddress}}/weatherforecast/
 Accept: application/json
@@ -7,6 +8,18 @@ Accept: application/json
 
 ### Verify the complete global audit chain
 GET {{AuditLog.Api_HostAddress}}/audit/verify
+Accept: application/json
+
+###
+
+### Query the first page of audit events
+GET {{AuditLog.Api_HostAddress}}/api/v1/audit-events?pageSize=50&eventType=account.read
+Accept: application/json
+
+###
+
+### Continue with a nextPageToken returned by the query endpoint
+GET {{AuditLog.Api_HostAddress}}/api/v1/audit-events?continuationToken={{nextPageToken}}
 Accept: application/json
 
 ###

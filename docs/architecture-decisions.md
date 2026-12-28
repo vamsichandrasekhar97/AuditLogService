@@ -28,7 +28,7 @@
 | ADR-06 | Canonical hash format             | Ad hoc serialization is fragile; versioned JCS supports deterministic verification and future compatibility.                                    | Approved: SHA-256 over UTF-8 bytes of the version-1 JCS envelope, as specified in ADR-18; implementation selection and profile validation remain open (`SEC-A04`, `REC-01`). |
 | ADR-07 | Chain coordination                | Head-row locking serializes writes; optimistic concurrency would require different conflict and retry behavior.                                 | Approved: PostgreSQL singleton-head `SELECT FOR UPDATE` and atomic event/head transaction; no automatic retries (`NFR-A02`).                                                 |
 | ADR-08 | Retry and idempotency             | Blind retries risk duplicates; idempotency changes the request contract; surfacing uncertain outcomes requires caller reconciliation.           | No automatic retries approved for chain append; idempotency and uncertain-commit behavior remain open under ADR-19.                                                          |
-| ADR-09 | Pagination                        | Offset pagination is familiar but may shift during appends; cursor pagination can be stable but adds token and ordering complexity.             | Open: Approve pagination contract (`FR-A03`).                                                                                                                                |
+| ADR-09 | Pagination                        | Offset pagination is familiar but may shift during appends; cursor pagination can be stable but adds token and ordering complexity.             | Open: AI-019B implements the AI-019A chain-position cursor proposal as an implementation assumption; stakeholder/SRS approval and formal acceptance remain open (`FR-A03`). |
 | ADR-10 | Verification mode                 | Full-chain synchronous verification is simple but O(n); background verification needs operation lifecycle and state.                            | Approved: consistent-snapshot full-chain verification at `GET /audit/verify`; tampering is an `isValid: false` result.                                                       |
 | ADR-11 | Trusted checkpoints               | External checkpoints add trust and operational dependencies beyond an internally consistent chain.                                              | Deferred future enhancement only; not part of current design (`REC-04`).                                                                                                     |
 | ADR-12 | Scenario B policies               | Retention, archive, redaction, and export choices affect integrity, privacy, and recovery.                                                      | Stakeholder approval required before feature behavior is fixed (`FR-B01–FR-B05`).                                                                                            |
@@ -59,6 +59,18 @@ Serialize concurrent appends by locking the singleton global chain-head row with
 Do not add automatic retries or claim exactly-once behavior. Idempotency remains deferred under ADR-19. A commit whose result is uncertain may remain uncertain to the caller.
 
 **Traceability:** `FR-A01`, `NFR-A02`, `INT-X01`, `AC-A06`.
+
+### ADR-09: Pagination Implementation Assumptions — AI-019B
+
+**Status:** Implemented as AI-019B technical assumptions; not a stakeholder-approved requirement or formal SRS acceptance.
+
+Prefer keyset pagination ordered by `chain_position` ascending. The existing unique chain position gives deterministic ordering even for equal timestamps, and appends receive larger positions. Offset pagination is simpler for clients but concurrent appends can shift page boundaries, while large offsets require skipping earlier rows.
+
+Use `pageSize=50` by default and a maximum of `200`; accept only values from 1 through 200 and return a client validation error instead of clamping. On the first request, capture the current chain-head position as a fixed upper bound. An opaque, authenticated Data Protection continuation token binds the last returned position, the upper bound, normalized filters, and page size. Later pages use the same bounded range and the unchanged token. New appends above the bound are excluded from that traversal. This is not a cross-request database snapshot; the no-duplicate/no-omission expectation applies to unchanged server-issued tokens under the append-only service model.
+
+The Data Protection key ring must be persisted/shared where tokens need to remain valid across restarts or instances. This does not set performance targets or provide protection against privileged out-of-band data changes. Formal approval, SRS status, and acceptance criteria remain unchanged.
+
+**Traceability:** `FR-A02`, `FR-A03`, `EDGE-A04`, `AC-A03`, `AC-A04`.
 
 ### ADR-10: Verification Scope and Route
 

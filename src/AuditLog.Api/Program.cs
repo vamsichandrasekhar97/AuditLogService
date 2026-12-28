@@ -1,7 +1,5 @@
-using AuditLog.Application.AuditEvents.Verification;
-using AuditLog.Infrastructure.Hashing;
+using AuditLog.Api.DependencyInjection;
 using AuditLog.Infrastructure.Persistence;
-using AuditLog.Infrastructure.Persistence.Verification;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -18,10 +16,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddDbContext<AuditLogDbContext>(
     options => options.UseNpgsql(connectionString));
-builder.Services.AddSingleton<AuditEventCanonicalizer>();
-builder.Services.AddSingleton<AuditEventHashCalculator>();
-builder.Services.AddScoped<IAuditChainVerifier, AuditChainVerifier>();
-builder.Services.AddScoped<VerifyAuditChainUseCase>();
+builder.Services.AddAuditLogApiServices();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();

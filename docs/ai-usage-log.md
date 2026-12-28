@@ -810,6 +810,73 @@ test: protect auditlog_test from integration migrations
 - **Proposed Git commit subject:** `feat: add full audit chain verification endpoint`
 - **Related Git Commit:** Not committed.
 
+## AI-019A — Scenario A Query, Pagination and API Contract Proposal
+
+- **Task:** Prepare query, pagination, append, and query API contracts for human review without changing the SRS or treating proposals as approved requirements.
+- **Date:** 28 December 2026
+- **AI tool/mode:** GitHub Copilot SDK in VS Code — architecture and documentation assistant.
+- **AI contribution:** Reviewed FR-A02, FR-A03, FR-A06, AC-A03/AC-A04, ADR-09, the existing event contract, append use case, and global chain-position model. Proposed exact metadata filters and half-open UTC timestamp bounds; deterministic ascending `chain_position` ordering; cursor pagination with a fixed first-page head-position upper bound; default page size 50 and maximum 200 as explicit implementation assumptions; validation and empty-result behavior; and `POST`/`GET /api/v1/audit-events` request and response contracts. The proposal excludes payload search, total counts, retries, and idempotency behavior.
+- **Approval status:** All AI-019A contracts, routes, status codes, filter semantics, cursor behavior, and page-size values are proposals pending human approval. FR-A06 remains unresolved; the SRS is unchanged. `GET /audit/verify` is unchanged. No authorization policy or approval for external exposure is implied; ADR-13 remains unresolved.
+- **Files modified:**
+  - `docs/architecture.md`
+  - `docs/architecture-decisions.md`
+  - `docs/ai-usage-log.md`
+- **Review and limitations:** Cross-checked the proposed fields against the existing Domain event and append use case, and cursor ordering against the persisted unique chain position. The upper-bound cursor is not a database snapshot across HTTP requests and assumes service append-only behavior for already committed positions. PostgreSQL was not accessed; no database tests, other tests, builds, or migrations were run.
+- **Validation performed:** `git diff --check` — passed.
+- **Proposed Git commit subject:** `docs: propose Scenario A query and API contracts`
+- **Related Git Commit:** Not committed.
+
+## AI-019B — Audit Event Query API
+
+- **Task:** Implement only the Scenario A query capability based on AI-019A assumptions; do not implement or modify append behavior.
+- **Date:** 28 December 2026
+- **AI tool/mode:** GitHub Copilot SDK in VS Code — coding assistant.
+- **AI contribution:** Added an Application query port/use case/result contract and an EF Core `AsNoTracking` reader ordered by `chain_position`. Added only `GET /api/v1/audit-events`, query validation and response DTOs, API composition-root registrations, authenticated opaque continuation tokens using ASP.NET Core Data Protection, and example `.http` requests. Query implements the documented metadata filters, UTC half-open timestamp range, default page size 50 and maximum 200, and a chain-head upper bound with keyset continuation. A broader interim edit briefly included append-route files; those were removed when the task was narrowed. No append endpoint or changes to existing append logic remain in the final changes.
+- **Contract status and traceability:** These are implementation assumptions, not stakeholder-approved requirements or formal SRS acceptance. FR-A02/FR-A03 and AC-A03/AC-A04 retain their SRS status; FR-A06 remains unresolved beyond the existing ADR-17 initial event contract. ADR-18 is unchanged. No total count, retry, idempotency, update/delete endpoint, authorization policy, or Scenario B/C behavior was added.
+- **Files modified or added (26):**
+  - `docs/architecture.md`
+  - `docs/architecture-decisions.md`
+  - `docs/ai-usage-log.md`
+  - `src/AuditLog.Api/AuditLog.Api.http`
+  - `src/AuditLog.Api/Program.cs`
+  - `src/AuditLog.Api/Controllers/AuditEventQueryItemResponse.cs`
+  - `src/AuditLog.Api/Controllers/AuditEventQueryRequest.cs`
+  - `src/AuditLog.Api/Controllers/AuditEventQueryResponse.cs`
+  - `src/AuditLog.Api/Controllers/AuditEventsController.cs`
+  - `src/AuditLog.Api/DependencyInjection/AuditLogApiServiceCollectionExtensions.cs`
+  - `src/AuditLog.Api/Services/IAuditEventContinuationTokenProtector.cs`
+  - `src/AuditLog.Api/Services/AuditEventContinuationTokenProtector.cs`
+  - `src/AuditLog.Api/Validation/AuditEventQueryRequestValidator.cs`
+  - `src/AuditLog.Application/AuditEvents/Query/AuditEventQueryFilters.cs`
+  - `src/AuditLog.Application/AuditEvents/Query/AuditEventQuery.cs`
+  - `src/AuditLog.Application/AuditEvents/Query/AuditEventQueryItem.cs`
+  - `src/AuditLog.Application/AuditEvents/Query/AuditEventQueryResult.cs`
+  - `src/AuditLog.Application/AuditEvents/Query/IAuditEventQueryReader.cs`
+  - `src/AuditLog.Application/AuditEvents/Query/QueryAuditEventsUseCase.cs`
+  - `src/AuditLog.Infrastructure/Persistence/AuditEventQueryReader.cs`
+  - `tests/AuditLog.UnitTests/AuditLog.UnitTests.csproj`
+  - `tests/AuditLog.UnitTests/Application/AuditEvents/Query/QueryAuditEventsUseCaseTests.cs`
+  - `tests/AuditLog.UnitTests/Infrastructure/Persistence/AuditEventQueryReaderTests.cs`
+  - `tests/AuditLog.IntegrationTests/Api/AuditEventsControllerTests.cs`
+  - `tests/AuditLog.IntegrationTests/Api/AuditEventQueryRequestValidatorTests.cs`
+  - `tests/AuditLog.IntegrationTests/Api/AuditEventContinuationTokenProtectorTests.cs`
+- **Prior interim validation (not validation of the final query-only diff):**
+  - `dotnet test .\tests\AuditLog.UnitTests\AuditLog.UnitTests.csproj -p:SuppressImplicitGitSourceLink=true` — passed: 108 passed, 0 failed, 0 skipped.
+  - The filtered API/controller/validation/token command was observed passing 17 tests before the final query-only cleanup and the added empty-ID validation case. A later rerun was interrupted and did not produce a result.
+  - `dotnet build .\AuditLogService.sln -p:SuppressImplicitGitSourceLink=true` — succeeded: 0 warnings, 0 errors. Earlier compile attempts found a nullable conditional-expression issue and a test string-concatenation issue; both were corrected before this successful build.
+- **Test-only follow-up:** Added an independent query-reader test with records immediately before, exactly at, and immediately after `timestampTo`, without an `eventId` filter. It asserts only the record before the exclusive boundary is returned.
+- **Final validation evidence:**
+  - Full solution build — succeeded; all 6 projects.
+  - Focused query unit tests — 7 passed, 0 failed, 0 skipped.
+  - API-focused integration tests — 16 passed, 0 failed, 0 skipped.
+  - `git diff --check` — previously completed without errors.
+  - Full integration suite — not fully validated. An earlier full-suite run had 9 failures caused by the missing PostgreSQL `audit_chain_head` schema and the intentionally enforced `AUDITLOG_TEST_CONNECTION_STRING` safety gate. These results are not passing PostgreSQL integration results and do not establish PostgreSQL append or verification runtime behavior.
+- **Database and migration safety:** No migration was generated or applied. The existing migration/model snapshot still lacks the chain schema. PostgreSQL append/verification runtime behavior remains unverified until the documented ADR-14 schema and deployment preconditions are met.
+- **Limitations:** The API tests call controllers directly and verify DI resolution; they do not exercise a live HTTP host or PostgreSQL. The in-memory EF query tests do not prove Npgsql translation, database collation behavior, or runtime pagination under concurrency. Data Protection keys must be persisted/shared where tokens must survive restarts or work across instances. Authorization and external exposure remain unresolved under ADR-13.
+- **Review status:** Awaiting human review.
+- **Proposed Git commit subject:** `feat: add audit event query API`
+- **Related Git Commit:** Not committed.
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.

@@ -1,0 +1,105 @@
+using AuditLog.Api.Services;
+using AuditLog.Api.Validation;
+using AuditLog.Application.AuditEvents.Query;
+using Microsoft.AspNetCore.Mvc;
+
+namespace AuditLog.Api.Controllers;
+
+[ApiController]
+[Route("api/v1/audit-events")]
+[Produces("application/json")]
+public sealed class AuditEventsController : ControllerBase
+{
+    private readonly QueryAuditEventsUseCase _queryUseCase;
+    private readonly AuditEventQueryRequestValidator _queryValidator;
+    private readonly IAuditEventContinuationTokenProtector _tokenProtector;
+
+    public AuditEventsController(
+        QueryAuditEventsUseCase queryUseCase,
+        AuditEventQueryRequestValidator queryValidator,
+        IAuditEventContinuationTokenProtector tokenProtector)
+    {
+        ArgumentNullException.ThrowIfNull(queryUseCase);
+        ArgumentNullException.ThrowIfNull(queryValidator);
+        ArgumentNullException.ThrowIfNull(tokenProtector);
+
+        _queryUseCase = queryUseCase;
+        _queryValidator = queryValidator;
+        _tokenProtector = tokenProtector;
+    }
+
+    /// <summary>Returns a keyset-paginated page of audit events.</summary>
+    [HttpGet(Name = "QueryAuditEvents")]
+    [ProducesResponseType(typeof(AuditEventQueryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<AuditEventQueryResponse>> Query(
+        [FromQuery] AuditEventQueryRequest request,
+        CancellationToken cancellationToken)
+    {
+        AuditEventQuery query;
+        IDictionary<string, string[]> validationErrors;
+
+        if (request.ContinuationToken is not null)
+        {
+            if (!_queryValidator.TryValidateContinuationRequest(request, out validationErrors))
+            {
+                return ValidationProblem(new ValidationProblemDetails(validationErrors)
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "The audit event query is invalid."
+                });
+            }
+
+            if (!_tokenProtector.TryUnprotect(request.ContinuationToken, out var continuationQuery) ||
+                continuationQuery is null)
+            {
+                return ValidationProblem(new ValidationProblemDetails(
+                    new Dictionary<string, string[]>
+                    {
+                        [nameof(request.ContinuationToken)] =
+                            ["The continuation token is invalid or has been altered."]
+                    })
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "The audit event query is invalid."
+                });
+            }
+
+            query = continuationQuery;
+        }
+        else if (!_queryValidator.TryCreateFirstPageQuery(
+                     request,
+                     out query,
+                     out validationErrors))
+        {
+            return ValidationProblem(new ValidationProblemDetails(validationErrors)
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "The audit event query is invalid."
+            });
+        }
+
+        var result = await _queryUseCase.ExecuteAsync(query, cancellationToken);
+        var items = result.Items
+            .Select(item => new AuditEventQueryItemResponse(
+                item.EventId,
+                item.EventType,
+                item.ActorId,
+                item.ResourceType,
+                item.ResourceId,
+                item.Payload,
+                item.Timestamp,
+                item.ChainPosition))
+            .ToArray();
+        var nextPageToken = result.NextAfterChainPosition.HasValue
+            ? _tokenProtector.Protect(new AuditEventQuery(
+                query.Filters,
+                query.PageSize,
+                result.NextAfterChainPosition,
+                result.UpperBoundChainPosition))
+            : null;
+
+        return Ok(new AuditEventQueryResponse(items, nextPageToken));
+    }
+}

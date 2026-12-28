@@ -153,17 +153,40 @@ These folders are organizational suggestions, not additional requirements.
 
 ## 3. Scenario A API proposal
 
-The SRS confirms capabilities, not HTTP routes or wire contracts. The append and query routes remain proposals; the verification route below is the human-approved assessment route. This architecture decision does not change the original SRS wording.
+The SRS confirms capabilities, not HTTP routes or wire contracts. AI-019B implements only the query behavior below based on the AI-019A proposal. The proposed append route remains unimplemented and unchanged. Query assumptions do not amend the SRS, establish stakeholder approval, or resolve FR-A06. The verification route remains the human-approved assessment route.
 
-| Capability     | Proposed route              | Contract decisions still open                                                                                                |
-| -------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Append         | `POST /api/v1/audit-events` | Event fields; client- versus service-generated ID; timestamp authority; duplicate/retry semantics; response status and body. |
-| Query/paginate | `GET /api/v1/audit-events`  | Filters; ordering; offset versus cursor; page-size bounds; consistency during concurrent writes; response shape.             |
-| Verify chain   | `GET /audit/verify`         | Full global-chain verification is synchronous; its result contract is described in Section 5.                                |
+| Capability     | Proposed route              | Contract status                                                                                                                 |
+| -------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Append         | `POST /api/v1/audit-events` | AI-019A proposal only; no append endpoint is implemented by AI-019B. FR-A06 remains open.                                         |
+| Query/paginate | `GET /api/v1/audit-events`  | AI-019B query implementation assumptions; formal SRS acceptance remains open under FR-A02, FR-A03, and ADR-09.                    |
+| Verify chain   | `GET /audit/verify`         | Full global-chain verification is synchronous; its result contract is described in Section 5.                                   |
 
 The API should not expose update or delete operations for audit records. Error response formats and exact client-visible failure semantics also require approval. A consistent problem-details format is a recommendation, not an SRS requirement.
 
-**Pagination recommendation:** Use a deterministic ordering with a unique tie-breaker. Cursor pagination may be more stable for append-heavy data, but has token and contract complexity; the SRS does not select it.
+### Query and pagination implementation assumptions — AI-019B
+
+These assumptions implement the AI-019A proposal for this task; they are not approved stakeholder requirements. They use the existing `AuditEvent` fields and persisted global `chain_position`; they do not add Domain fields or change ADR-18.
+
+**Filters:** Support exact matches for `eventId`, `eventType`, and `actorId`; exact `resourceType` plus `resourceId` as a pair; and an optional `timestampFrom`/`timestampTo` range. These fields locate one event, narrow by the existing event classification/actor/resource metadata, or bound an investigation by the existing service timestamp. Do not support arbitrary payload searches: payload query syntax, indexing, and sensitive-data semantics have not been approved. String filters use exact, case-sensitive equality without wildcard, prefix, or implicit trimming behavior. If supplied, `resourceType` and `resourceId` must be supplied together.
+
+Timestamp bounds are UTC instants: `timestampFrom` is inclusive and `timestampTo` is exclusive. Require an explicit RFC 3339 offset and normalize the instant to UTC; reject input precision finer than the persisted six fractional digits. If both bounds are supplied, require `timestampFrom < timestampTo`. A malformed identifier or timestamp, blank string filter, incomplete resource pair, or invalid range returns `400 Bad Request` with Problem Details. A valid query with no matches returns `200 OK` with an empty `items` array and no continuation token.
+
+**Ordering:** Return events by `chain_position` ascending. It is the existing unique, monotonically increasing global-chain position and therefore provides deterministic ordering, including when multiple events share the same microsecond timestamp. Timestamp is a filter, not the ordering key.
+
+**Pagination:** Prefer keyset/cursor pagination over offset pagination. Offset pagination is familiar and simple, but appends can shift page boundaries and large offsets require increasingly costly skips. A cursor keyed by the unique chain position follows the existing indexed chain order and avoids those shifts.
+
+Use page size 50 by default and cap it at 200. Accept only integer values from 1 through 200; reject invalid values with `400 Bad Request` rather than silently clamping. The first request captures the current global chain-head position as an upper bound and returns only events at or below it. A versioned opaque `nextPageToken` binds the last returned position, that upper bound, the normalized filters, and page size. Protect the token with ASP.NET Core Data Protection so tampering is rejected; it is not an authorization credential, and no confidentiality or authorization guarantee is claimed. Continuation requests supply only the unchanged token. A malformed or unsupported token returns `400`. Return `nextPageToken: null` when no further matching events remain; do not calculate a total count. Deployments that expect tokens to survive restarts or work across instances must persist and share a compatible Data Protection key ring.
+
+The upper bound prevents later appends, which receive higher chain positions, from shifting or entering the traversal. Under the append-only service model, following unchanged server-issued tokens therefore avoids duplicates and omissions for the bounded set. This is not a database snapshot spanning HTTP requests and does not protect against privileged out-of-band updates or deletions. The first-page head/read behavior and each page query still need appropriate per-request consistency in implementation.
+
+### Query HTTP contract — AI-019B implementation assumptions
+
+- **Query:** `GET /api/v1/audit-events`, with optional `eventId`, `eventType`, `actorId`, `resourceType`, `resourceId`, `timestampFrom`, `timestampTo`, `pageSize`, and `continuationToken` parameters. A first-page response is `200 OK` with `{ "items": [...], "nextPageToken": ... }`; each item contains the existing event fields and `chainPosition`, but not internal hash-chain digests. A continuation request supplies only the returned token unchanged; it does not supply or change filters or page size.
+- **Error behavior:** Return `400 Bad Request` with Problem Details for malformed requests or invalid tokens; return `200 OK` for empty query results. Operational failures are not represented as empty results. These are implementation choices for this assessment, not approved SRS requirements.
+
+No authorization policy is proposed. Authorization for external exposure remains unresolved under ADR-13; query results may include the stored payload, so external exposure requires an approved access-control and data-classification decision.
+
+These implementation assumptions do not formally accept AC-A03 or AC-A04; acceptance remains subject to their stated criteria and human review.
 
 **Verification mode:** The approved assessment design is a synchronous, full-chain verification with no request body. A tampered chain is reported as a verification result (`isValid: false`), not as an HTTP server error. Performance and response-time targets remain unspecified.
 
