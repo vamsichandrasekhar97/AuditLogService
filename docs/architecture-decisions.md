@@ -37,7 +37,7 @@
 | ADR-15 | Operational objectives            | No workload, availability, latency, backup, or recovery targets are specified.                                                                  | Stakeholder/operations decision required (`NFR-A03`, `NFR-B01`, `OPS-R05`).                                                                                                  |
 | ADR-16 | Scenario C                        | Access recording, reporting, scoped regulator queries, or a combination are possible interpretations.                                           | Business clarification required (`BR-C02`, `ALT-C01–ALT-C04`).                                                                                                               |
 | ADR-17 | Initial Audit Event Contract      | Required fields and service-generated values provide a consistent baseline; final business confirmation may require revisions.                  | Accepted — Initial project-level assumptions; see detailed record below.                                                                                                     |
-| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved version-1 envelope; Jcs.Net 0.2.0 selected for Infrastructure; PostgreSQL JSONB round-trip validation remains pending.                                             |
+| ADR-18 | Hash input and canonicalization   | Different serialization approaches affect deterministic verification and future compatibility.                                                  | Approved version-1 envelope; Jcs.Net 0.2.0 selected for Infrastructure; six representative JSONB round-trip cases passed against `auditlog_integration_test`.                  |
 | ADR-19 | Event idempotency                 | Idempotency keys can prevent duplicate effects but introduce request-contract and retention considerations.                                     | Deferred — Open decision; no idempotency behavior approved.                                                                                                                  |
 
 ### ADR-05: Global Chain Scope and Genesis
@@ -99,7 +99,7 @@ The following assumptions define the initial `AuditEvent` domain contract for im
 
 ### ADR-18: Hash Input and Canonicalization
 
-**Status:** Approved technical design and exact version-1 envelope contract — Jcs.Net 0.2.0 selected; PostgreSQL JSONB round-trip validation pending
+**Status:** Approved technical design and exact version-1 envelope contract — Jcs.Net 0.2.0 selected; six PostgreSQL JSONB round-trip cases executed successfully against the dedicated integration-test database on 28 December 2026
 **Proposed:** 26 December 2026
 **Approved:** 27 December 2026
 
@@ -125,11 +125,13 @@ Store `previous_hash` and `event_hash` as PostgreSQL `bytea`, exactly 32 bytes. 
 
 1. Use `Jcs.Net` version `0.2.0` only from the Infrastructure project. The Infrastructure-owned adapter calls `Jcs.Net.JsonCanonicalizer.CanonicalizeToUtf8(JsonElement)`; Domain remains independent of serialization packages. The adapter passes the original `JsonElement` directly to the library so its strict recursive duplicate-name detection sees duplicate properties, including escaped duplicate spellings. No parse-and-reserialize step or manual property sorting is used.
 2. When invoked by the future append persistence path, the adapter rejects negative zero, non-finite/out-of-range binary64 numbers, non-zero values that underflow to zero, U+0000 in JSON property names or string values, and nesting beyond 64 levels. The package supplies RFC 8785 canonicalization and its maximum-depth constraint; these input checks do not alter accepted payload values.
-3. PostgreSQL `jsonb` cannot store U+0000, so such property names and string values are rejected before persistence. The adapter is not yet wired into append persistence. `jsonb` round-trip equivalence of canonical bytes remains to be validated against PostgreSQL before hash-chain persistence is enabled.
+3. PostgreSQL `jsonb` cannot store U+0000, so such property names and string values are rejected by the adapter before persistence. PostgreSQL `jsonb` also accepts duplicate property names but retains only one value; JCS rejects duplicate names, so they are not valid hash-profile inputs and must be rejected before persistence. PostgreSQL `jsonb` uses PostgreSQL `numeric` constraints, while the adapter accepts only finite IEEE-754 binary64 values; JSON values outside the adapter's numeric profile are unsupported even if `jsonb` can store them. The adapter is not yet wired into append persistence.
 
-**Implementation validation still pending:**
+   AI-014 adds a six-case integration test that uses this adapter before and after storing JSONB in a temporary table on one connection and transaction. The test requires `AUDITLOG_INTEGRATION_TEST_CONNECTION_STRING` to name exactly `auditlog_integration_test` (case-insensitive), retains the AI-013 development-database guard, and does not run application migrations. The supplied successful execution reported all six cases passing; it is recorded as using `auditlog_integration_test`, as the test's pre-connection gate rejects any other database name. This validates only the representative tested values, not every JSONB value.
 
-1. Validate canonical bytes after PostgreSQL `jsonb` storage and retrieval for the accepted payload profile. No PostgreSQL database was accessed as part of selecting the library or implementing this component.
+**Implementation validation:**
+
+1. The focused JCS unit tests passed (21 passed, 0 failed, 0 skipped); this was not the full unit-test suite. The PostgreSQL round-trip run passed all six cases (0 failed, 0 skipped), covering nested objects and arrays, property ordering, Unicode and escaping, JCS numeric formatting, finite binary64 boundary values, and JSON literals. The solution test command also reported no matching tests in `AuditLog.UnitTests`, as expected for this integration-test filter, and one warning for that unmatched filter. An earlier Copilot attempt failed before database access because the required connection-string environment variable was missing; the later supplied manual VS Code PowerShell execution succeeded.
 
 Chain scope/genesis and transaction coordination are recorded in ADR-05 and ADR-07. Verification semantics and route are recorded in ADR-10. This architecture approval does not mean hashing or any acceptance criterion has been implemented or validated.
 

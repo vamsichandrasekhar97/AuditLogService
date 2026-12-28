@@ -95,6 +95,53 @@ public sealed class PostgreSqlTestDatabaseFixtureSafetyTests
         Assert.False(migrationCalled);
     }
 
+    [Fact]
+    public void ValidateJsonbRoundTripConnectionString_WithoutConnectionString_Rejects()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            PostgreSqlTestDatabaseFixture.ValidateJsonbRoundTripConnectionString(null, null));
+
+        Assert.Contains("AUDITLOG_INTEGRATION_TEST_CONNECTION_STRING", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("auditlog_test")]
+    [InlineData("auditlogdb")]
+    [InlineData("other_test")]
+    public void ValidateJsonbRoundTripConnectionString_WithDifferentDatabase_Rejects(
+        string database)
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            PostgreSqlTestDatabaseFixture.ValidateJsonbRoundTripConnectionString(
+                $"Host=example.invalid;Database={database}",
+                null));
+    }
+
+    [Theory]
+    [InlineData("auditlog_integration_test")]
+    [InlineData("AUDITLOG_INTEGRATION_TEST")]
+    public void ValidateJsonbRoundTripConnectionString_WithExactDatabase_Accepts(
+        string database)
+    {
+        var connectionString =
+            $"Host=example.invalid;Database={database}";
+
+        var validated = PostgreSqlTestDatabaseFixture.ValidateJsonbRoundTripConnectionString(
+            connectionString,
+            "Host=example.invalid;Database=development");
+
+        Assert.Equal(connectionString, validated);
+    }
+
+    [Fact]
+    public void ValidateJsonbRoundTripConnectionString_WhenDevelopmentDatabaseMatches_Rejects()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            PostgreSqlTestDatabaseFixture.ValidateJsonbRoundTripConnectionString(
+                "Host=example.invalid;Database=auditlog_integration_test",
+                "Host=example.invalid;Database=auditlog_integration_test"));
+    }
+
     private sealed class RejectConnectionOpenInterceptor : DbConnectionInterceptor
     {
         public int OpenAttempts { get; private set; }

@@ -665,6 +665,32 @@ No source code, tests, project files, database migrations, or requirements files
 
 test: protect auditlog_test from integration migrations
 
+## AI-014 — Add PostgreSQL JSONB JCS round-trip coverage
+
+- **Task:** Validate whether PostgreSQL `jsonb` storage and retrieval preserve the existing Infrastructure JCS canonical UTF-8 bytes.
+- **Date:** 28 December 2026
+- **AI tool/mode:** GitHub Copilot SDK in VS Code — coding assistant.
+- **Prompt summary:** Add focused PostgreSQL JSONB round-trip integration tests using the existing canonicalizer; require the explicit `AUDITLOG_INTEGRATION_TEST_CONNECTION_STRING` to target only `auditlog_integration_test`; preserve AI-013 safeguards; do not migrate or access application tables; document implementation, actual validation, and limitations.
+- **AI contribution:** Added six representative JSON round-trip cases using the existing `AuditEventCanonicalizer`, a temporary JSONB table, one PostgreSQL connection/transaction, and exact UTF-8 byte comparison. Added a pre-connection database-name validator that retains the AI-013 protected-database, `_test` suffix, and configured-development-database checks. Updated ADR-18 and architecture documentation with the test scope and known JSONB/JCS profile limitations.
+- **Files modified:**
+  - `tests/AuditLog.IntegrationTests/Persistence/PostgreSqlTestDatabaseFixture.cs`
+  - `tests/AuditLog.IntegrationTests/Persistence/PostgreSqlTestDatabaseFixtureSafetyTests.cs`
+  - `tests/AuditLog.IntegrationTests/Persistence/PostgreSqlJsonbCanonicalizationTests.cs` — created.
+  - `docs/architecture-decisions.md`
+  - `docs/architecture.md`
+  - `docs/ai-usage-log.md`
+- **Human review:** Pending.
+- **Scope and limitations:** No application migrations or application-table access were added. PostgreSQL `jsonb` cannot represent U+0000 and collapses duplicate property names; the existing JCS adapter rejects those values. JSONB can represent some numbers outside the adapter's finite binary64 profile, which remain unsupported hash-profile inputs. The supplied successful integration-test run is recorded as targeting `auditlog_integration_test`, as the test's pre-connection gate rejects any other database name; the actual connection string is not recorded. The result covers only the six cases, not all JSONB values.
+- **Validation performed:**
+  - `dotnet test .\tests\AuditLog.UnitTests\AuditLog.UnitTests.csproj -p:SuppressImplicitGitSourceLink=true --filter "FullyQualifiedName~AuditEventCanonicalizerTests"` — passed: 21 passed, 0 failed, 0 skipped.
+  - `dotnet test .\tests\AuditLog.IntegrationTests\AuditLog.IntegrationTests.csproj -p:SuppressImplicitGitSourceLink=true --filter "FullyQualifiedName~PostgreSqlTestDatabaseFixtureSafetyTests"` — passed: 14 passed, 0 failed, 0 skipped. The new tests validate missing/different database names and preservation of the development-database guard without opening PostgreSQL connections.
+  - Initial Copilot attempt to run the JSONB integration tests failed before database access because `AUDITLOG_INTEGRATION_TEST_CONNECTION_STRING` was missing.
+  - `dotnet test AuditLogService.sln --filter "FullyQualifiedName~PostgreSqlJsonbCanonicalizationTests" -p:SuppressImplicitGitSourceLink=true` — executed successfully: 6 passed, 0 failed, 0 skipped in `AuditLog.IntegrationTests`. `AuditLog.UnitTests` reported no matching tests for this filter; this is expected because the targeted tests belong to `AuditLog.IntegrationTests`. The build succeeded with one warning for that unmatched unit-test filter.
+  - The full unit-test suite was not executed as part of this filtered run.
+  - `git diff --check` — passed.
+- **Proposed Git commit subject:** `test: add PostgreSQL JSONB JCS round-trip coverage`
+- **Related Git Commit:** Not committed.
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.

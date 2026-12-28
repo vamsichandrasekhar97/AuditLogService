@@ -9,6 +9,8 @@ namespace AuditLog.IntegrationTests.Persistence;
 public sealed class PostgreSqlTestDatabaseFixture : IAsyncLifetime
 {
     private const string TestConnectionStringVariable = "AUDITLOG_TEST_CONNECTION_STRING";
+    private const string JsonbRoundTripConnectionStringVariable =
+        "AUDITLOG_INTEGRATION_TEST_CONNECTION_STRING";
     private const string DevelopmentConnectionStringVariable = "ConnectionStrings__AuditLog";
 
     private DbContextOptions<AuditLogDbContext>? _options;
@@ -57,6 +59,39 @@ public sealed class PostgreSqlTestDatabaseFixture : IAsyncLifetime
         }
 
         return new AuditLogDbContext(_options);
+    }
+
+    internal static string GetJsonbRoundTripConnectionString()
+    {
+        return ValidateJsonbRoundTripConnectionString(
+            Environment.GetEnvironmentVariable(JsonbRoundTripConnectionStringVariable),
+            Environment.GetEnvironmentVariable(DevelopmentConnectionStringVariable));
+    }
+
+    internal static string ValidateJsonbRoundTripConnectionString(
+        string? connectionString,
+        string? developmentConnectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                $"Set {JsonbRoundTripConnectionStringVariable} to the dedicated " +
+                "'auditlog_integration_test' PostgreSQL database.");
+        }
+
+        EnsureDedicatedTestDatabase(connectionString, developmentConnectionString);
+        var testDatabase = new NpgsqlConnectionStringBuilder(connectionString);
+        if (!string.Equals(
+                testDatabase.Database,
+                "auditlog_integration_test",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "The JSONB round-trip connection must target the " +
+                "'auditlog_integration_test' database.");
+        }
+
+        return connectionString;
     }
 
     private static void EnsureDedicatedTestDatabase(
