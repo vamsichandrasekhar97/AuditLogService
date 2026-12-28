@@ -36,8 +36,14 @@ public sealed class AppendAuditEventUseCase
             command.Payload,
             timestamp);
 
-        await _appender.AppendAsync(auditEvent, cancellationToken);
+        var appendMetadata = await _appender.AppendAsync(auditEvent, cancellationToken);
 
-        return new AppendAuditEventResult(eventId, timestamp);
+        return new AppendAuditEventResult(
+            auditEvent.EventId,
+            auditEvent.Timestamp,
+            appendMetadata.ChainPosition,
+            appendMetadata.PreviousHash,
+            appendMetadata.EventHash,
+            appendMetadata.CanonicalizationVersion);
     }
 }

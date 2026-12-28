@@ -7,7 +7,7 @@ namespace AuditLog.Infrastructure.Hashing;
 
 public sealed class AuditEventHashCalculator
 {
-    private const int CanonicalizationVersion = 1;
+    public const short CanonicalizationVersion = 1;
     private const int HashLength = 32;
 
     private readonly AuditEventCanonicalizer _canonicalizer;

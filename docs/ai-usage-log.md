@@ -739,6 +739,44 @@ test: protect auditlog_test from integration migrations
 - **Proposed Git commit subject:** `feat: add audit hash chain persistence schema`
 - **Related Git Commit:** Not committed.
 
+## AI-017 — Atomic Audit Append and Concurrency Handling
+
+- **Task:** Integrate the approved ADR-18 hash calculator into the Infrastructure append path and atomically persist each event with global chain-head advancement.
+- **Date:** 28 December 2026
+- **AI tool/mode:** GitHub Copilot SDK in VS Code — coding assistant.
+- **Prompt summary:** Implement append transaction and PostgreSQL head locking per ADR-07; return normalized event time and committed chain metadata; test sequential, concurrent, rollback, and invalid-head behavior without changing Domain/Infrastructure boundaries, ADR-18, or ADR-19.
+- **AI contribution:** Updated the Infrastructure appender to begin a transaction, lock and validate the singleton global head using `SELECT FOR UPDATE`, calculate the checked next position, read the previous hash, compute the digest through the existing ADR-18 calculator, insert the event, update the head, and commit. The event insert and head update share the same transaction. The appender surfaces missing/invalid head state, and transaction disposal rolls back known failures before commit. No automatic retries or exactly-once behavior were added. Application-owned append metadata and result types carry the normalized Domain timestamp and committed position, hashes, and canonicalization version.
+- **Review corrections:** Final review found stale ADR-18 wording that described the adapter as unwired, an unqualified architecture statement about rollback, and a stale AI-015 status sentence. The ADR status now reflects AI-017 wiring without claiming PostgreSQL runtime validation; the architecture text qualifies the historical AI-015 status, records the subsequent AI-017 integration without claiming PostgreSQL runtime verification, and limits guaranteed rollback to failures before commit while preserving ADR-07's uncertain-commit qualification. No source code, tests, database, or migrations were changed in this documentation follow-up.
+- **Files modified or added:**
+  - `docs/architecture-decisions.md`
+  - `docs/architecture.md`
+  - `docs/ai-usage-log.md`
+  - `src/AuditLog.Application/AuditEvents/Append/AppendAuditEventResult.cs`
+  - `src/AuditLog.Application/AuditEvents/Append/AppendAuditEventUseCase.cs`
+  - `src/AuditLog.Application/AuditEvents/Append/AuditEventAppendMetadata.cs` — created.
+  - `src/AuditLog.Application/AuditEvents/Append/IAuditEventAppender.cs`
+  - `src/AuditLog.Infrastructure/Hashing/AuditEventHashCalculator.cs`
+  - `src/AuditLog.Infrastructure/Persistence/AuditEventAppender.cs`
+  - `src/AuditLog.Infrastructure/Persistence/AuditChainHeadStateValidator.cs` — created.
+  - `src/AuditLog.Infrastructure/Persistence/Configurations/AuditChainHeadRecordConfiguration.cs`
+  - `src/AuditLog.Infrastructure/Properties/AssemblyInfo.cs` — created.
+  - `tests/AuditLog.UnitTests/Application/AuditEvents/Append/AppendAuditEventUseCaseTests.cs`
+  - `tests/AuditLog.UnitTests/Infrastructure/Persistence/AuditLogDbContextModelTests.cs`
+  - `tests/AuditLog.UnitTests/Infrastructure/Persistence/AuditChainHeadStateValidatorTests.cs` — created.
+  - `tests/AuditLog.IntegrationTests/Persistence/AuditEventAppenderTests.cs`
+  - `tests/AuditLog.IntegrationTests/Persistence/AtomicAuditEventAppenderTests.cs` — created.
+  - `tests/AuditLog.IntegrationTests/Persistence/PostgreSqlAppendTestDatabaseFixture.cs` — created; reuses the exact `auditlog_integration_test` safety gate and does not migrate.
+- **Review status:** Awaiting human review.
+- **Database and migration safety:** No database was accessed or changed, and no migration was generated or applied. AI-016 migration generation remains blocked on inspection of the intended database and explicit migration/reset approval; the empty-`audit_events` precondition remains. PostgreSQL integration tests were added but not executed because schema availability in the dedicated disposable database is unverified and the chain migration has not been generated. The existing migration-running fixture was not used for these tests.
+- **Validation performed:**
+  - `dotnet test .\tests\AuditLog.UnitTests\AuditLog.UnitTests.csproj -p:SuppressImplicitGitSourceLink=true --filter "FullyQualifiedName~AuditEventHashCalculatorTests|FullyQualifiedName~AppendAuditEventUseCaseTests|FullyQualifiedName~AuditChainHeadStateValidatorTests|FullyQualifiedName~AuditLogDbContextModelTests"` — passed: 37 passed, 0 failed, 0 skipped.
+  - `dotnet build .\AuditLogService.sln -p:SuppressImplicitGitSourceLink=true` — succeeded: 0 warnings, 0 errors. An earlier build attempt found a missing namespace import in the new integration tests; that was corrected before this successful build.
+  - `git diff --check` — passed.
+  - PostgreSQL integration tests were not run; schema deployment was not verified and no database was accessed.
+- **Limitations:** PostgreSQL row-locking and transaction rollback behavior are covered by added integration tests but remain unverified until the chain schema is safely deployed to the dedicated disposable database. A commit outcome can remain uncertain as specified by ADR-07; no retry or idempotency guarantee is claimed.
+- **Proposed Git commit subject:** `feat: implement atomic audit chain append`
+- **Related Git Commit:** Not committed.
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.

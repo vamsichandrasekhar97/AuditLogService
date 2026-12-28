@@ -214,9 +214,9 @@ The approved chain is global, ordered by monotonically increasing 1-based `chain
 
 `Jcs.Net` 0.2.0 is selected for Infrastructure only; Domain remains independent of serialization packages. The Infrastructure adapter uses the library's `JsonElement` API and strict recursive duplicate-property detection. The adapter rejects negative zero, numbers outside finite binary64 support or underflowing to zero, U+0000 in property names or string values, and nesting beyond 64 levels. PostgreSQL `jsonb` cannot store U+0000 and discards duplicate property names; both are therefore excluded from accepted hash-profile inputs and rejected by the adapter. `jsonb` may store numbers outside the adapter's IEEE-754 binary64 profile, but those values are likewise unsupported by JCS canonicalization.
 
-**AI-015 hash implementation status:** Infrastructure now constructs the approved version-1 envelope, canonicalizes it through the existing adapter, computes SHA-256 over the canonical UTF-8 bytes, and returns the raw 32-byte digest. The calculator requires a 32-byte previous hash and a UTC timestamp aligned to microsecond precision. It is not integrated into append persistence or chain sequencing.
+**AI-015 hash implementation status:** At the completion of AI-015, before AI-017, Infrastructure constructed the approved version-1 envelope, canonicalized it through the existing adapter, computed SHA-256 over the canonical UTF-8 bytes, and returned the raw 32-byte digest. The calculator required a 32-byte previous hash and a UTC timestamp aligned to microsecond precision, but was not yet integrated into append persistence or chain sequencing. **AI-017 status:** AI-017 subsequently integrated this existing ADR-18 calculator into Infrastructure atomic append and chain sequencing. PostgreSQL runtime locking, concurrency, and rollback behavior remain unverified because the AI-017 PostgreSQL integration tests were not run.
 
-**AI-014 validation status:** The initial JSONB integration-test attempt did not proceed because `AUDITLOG_INTEGRATION_TEST_CONNECTION_STRING` was missing; no database was accessed during that attempt. A subsequent run using the configured connection succeeded: 6 JSONB integration tests passed, 0 failed, 0 skipped. The `AuditLog.UnitTests` project had no matching tests for this filter, as expected; the build succeeded with one warning for that unmatched filter. The full unit-test suite was not run. The successful result covers only these six tested JSONB cases and does not establish general JSONB compatibility or wire the adapter into append persistence.
+**AI-014 validation status:** The initial JSONB integration-test attempt did not proceed because `AUDITLOG_INTEGRATION_TEST_CONNECTION_STRING` was missing; no database was accessed during that attempt. A subsequent run using the configured connection succeeded: 6 JSONB integration tests passed, 0 failed, 0 skipped. The `AuditLog.UnitTests` project had no matching tests for this filter, as expected; the build succeeded with one warning for that unmatched filter. The full unit-test suite was not run. The successful result covers only these six tested JSONB cases and does not establish general JSONB compatibility; append integration is implemented separately under AI-017.
 
 ### Layer responsibilities
 
@@ -226,11 +226,11 @@ The approved chain is global, ordered by monotonically increasing 1-based `chain
 | Application    | Append and verification use-case orchestration through interfaces.                                                |
 | Infrastructure | PostgreSQL persistence, hash computation, row locking, transaction coordination, and verification data retrieval. |
 
-Application must not depend on EF Core or manage EF Core transactions directly. Once the chain design is approved, event insertion and chain-head advancement must be atomic at the Infrastructure persistence boundary.
+Application must not depend on EF Core or manage EF Core transactions directly. AI-017 implements event insertion and chain-head advancement atomically at the Infrastructure persistence boundary; the Application receives only an Application-owned append metadata type.
 
 ### Deferred decisions
 
-Idempotency and system principal naming remain separate decisions. PostgreSQL `jsonb` round-trip validation and migration treatment of any existing event rows remain open; no historical ordering may be invented. `Jcs.Net` 0.2.0 is selected, but the canonicalizer is not yet wired into append persistence.
+Idempotency and system principal naming remain separate decisions. Broader PostgreSQL `jsonb`/JCS compatibility beyond the six representative AI-014 cases, and migration treatment of any existing event rows, remain unverified; no historical ordering may be invented. AI-017 wires the selected `Jcs.Net` 0.2.0 canonicalizer and ADR-18 hash calculator into the Infrastructure append path; this requires the chain schema to be deployed before the append path can run against PostgreSQL.
 
 **Related decisions:** ADR-17, ADR-18, ADR-19.
 
@@ -278,7 +278,7 @@ Field encoding rules:
 
 PostgreSQL persists the timestamp as `timestamptz(6)`. The Application must normalize the UTC `TimeProvider` timestamp by truncating sub-microsecond precision **before** creating the Domain event. The same normalized instant is used for the Domain event, append result, persistence, and hash input. This avoids hashing a 100-nanosecond value that PostgreSQL later stores at microsecond precision.
 
-The current Domain payload validation only requires an object root. The Infrastructure adapter rejects duplicate property names recursively and enforces the approved numeric profile when it is invoked, but it is not yet wired into append persistence. Before the append path is implemented, ensure these checks occur before persistence on every supported path while keeping Domain independent of serialization packages. This approved hash profile does not select a payload schema, impose new size limits, or settle sensitive-data policy.
+The current Domain payload validation only requires an object root. The Infrastructure adapter rejects duplicate property names recursively and enforces the approved numeric profile. AI-017 invokes it before event or head writes, while keeping Domain independent of serialization packages. This approved hash profile does not select a payload schema, impose new size limits, or settle sensitive-data policy.
 
 ### Global chain and genesis behavior
 
@@ -307,6 +307,8 @@ Add a separate singleton chain-head table holding the global chain key, last pos
 
 **Infrastructure model status (AI-016):** `AuditEventRecord` and the singleton `AuditChainHeadRecord` are mapped in the Infrastructure EF Core model, including the approved PostgreSQL types, uniqueness and check constraints, and the global position-0 genesis seed. ADR-05 approves a singleton global chain head but does not mandate a literal key value. Infrastructure uses the fixed text key `"global"` as a storage-level convention: the primary key and fixed-key check allow at most one head row and prevent additional chain keys, without introducing a new chain identity or partitioning rule. The model seeds that row at position `0` with the 32-byte zero sentinel. Its check constraints require that position `0` retain that exact sentinel, while allowing any 32-byte hash at positions greater than `0`. This is model/configuration work only; no migration has been generated or applied. Migration generation remains deferred until the intended PostgreSQL database has been inspected and explicit migration/reset approval has been obtained under ADR-14 and Implementation Gate 2. No existing records are assumed to be safe to backfill.
 
+**Atomic append status (AI-017):** Infrastructure begins a transaction, locks the singleton head with PostgreSQL `SELECT FOR UPDATE`, validates the head and checked next position, computes the event hash with the existing ADR-18 calculator, inserts the event, updates the head, and commits both changes atomically. The Application receives the normalized event timestamp and committed chain metadata through Application-owned types. No automatic retries or exactly-once behavior are introduced. PostgreSQL concurrency and rollback integration tests have been added but are not run until the approved chain schema is safely available in the dedicated disposable database; the migration remains deferred under the precondition above.
+
 ### Concurrent append and transaction boundary
 
 Infrastructure serializes appends through the singleton head row using PostgreSQL `SELECT ... FOR UPDATE`. In one database transaction it:
@@ -317,7 +319,7 @@ Infrastructure serializes appends through the singleton head row using PostgreSQ
 4. Inserts the event and updates the head.
 5. Commits both changes atomically.
 
-The row lock is held until commit or rollback. The unique position constraint is a second integrity check. A failure or cancellation rolls back the transaction; exceptions are not converted into success. No automatic retries are added. An uncertain commit can still leave the caller unsure whether the operation committed, and the design makes no exactly-once claim. Idempotency remains deferred under ADR-19.
+The row lock is held until commit or rollback. The unique position constraint is a second integrity check. Failures or cancellation before transaction commit roll back the event insertion and chain-head update together; exceptions are not converted into success. No automatic retries are added. A commit failure can have an uncertain outcome, leaving the caller unsure whether the operation committed, as specified by ADR-07; the design makes no exactly-once claim. Idempotency remains deferred under ADR-19.
 
 ### Verification algorithm and response
 

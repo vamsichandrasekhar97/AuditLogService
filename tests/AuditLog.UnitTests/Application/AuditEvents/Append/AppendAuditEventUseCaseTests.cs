@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AuditLog.Application.AuditEvents.Append;
 using AuditLog.Domain.AuditEvents;
+using AuditLog.Infrastructure.Hashing;
 
 namespace AuditLog.UnitTests.Application.AuditEvents.Append;
 
@@ -12,7 +13,15 @@ public class AppendAuditEventUseCaseTests
     [Fact]
     public async Task ExecuteAsync_WithValidCommand_MapsFieldsAndReturnsGeneratedValues()
     {
-        var appender = new FakeAuditEventAppender();
+        var metadata = new AuditEventAppendMetadata(
+            7,
+            Enumerable.Repeat((byte)0x11, 32).ToArray(),
+            Enumerable.Repeat((byte)0x22, 32).ToArray(),
+            AuditEventHashCalculator.CanonicalizationVersion);
+        var appender = new FakeAuditEventAppender
+        {
+            AppendMetadataToReturn = metadata
+        };
         var useCase = CreateUseCase(appender, new FakeTimeProvider(UtcTimestamp));
         var command = new AppendAuditEventCommand("account.read", "user-123");
 
@@ -29,6 +38,10 @@ public class AppendAuditEventUseCaseTests
         Assert.Equal(appendedEvent.EventId, result.EventId);
         Assert.Equal(UtcTimestamp, appendedEvent.Timestamp);
         Assert.Equal(UtcTimestamp, result.Timestamp);
+        Assert.Equal(metadata.ChainPosition, result.ChainPosition);
+        Assert.Equal(metadata.PreviousHash, result.PreviousHash);
+        Assert.Equal(metadata.EventHash, result.EventHash);
+        Assert.Equal(AuditEventHashCalculator.CanonicalizationVersion, result.CanonicalizationVersion);
     }
 
     [Fact]
@@ -185,7 +198,12 @@ public class AppendAuditEventUseCaseTests
 
         public CancellationTokenSource? CancellationSourceToCancel { get; set; }
 
-        public Task AppendAsync(AuditEvent auditEvent, CancellationToken cancellationToken)
+        public AuditEventAppendMetadata AppendMetadataToReturn { get; set; } =
+            new(1, new byte[32], new byte[32], AuditEventHashCalculator.CanonicalizationVersion);
+
+        public Task<AuditEventAppendMetadata> AppendAsync(
+            AuditEvent auditEvent,
+            CancellationToken cancellationToken)
         {
             AppendCallCount++;
             AppendedEvent = auditEvent;
@@ -193,16 +211,16 @@ public class AppendAuditEventUseCaseTests
 
             if (ExceptionToThrow is not null)
             {
-                return Task.FromException(ExceptionToThrow);
+                return Task.FromException<AuditEventAppendMetadata>(ExceptionToThrow);
             }
 
             if (CancellationSourceToCancel is not null)
             {
                 CancellationSourceToCancel.Cancel();
-                return Task.FromCanceled(cancellationToken);
+                return Task.FromCanceled<AuditEventAppendMetadata>(cancellationToken);
             }
 
-            return Task.CompletedTask;
+            return Task.FromResult(AppendMetadataToReturn);
         }
     }
 }

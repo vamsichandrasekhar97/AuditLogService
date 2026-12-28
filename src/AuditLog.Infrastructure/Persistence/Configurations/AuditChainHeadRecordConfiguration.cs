@@ -13,7 +13,7 @@ public sealed class AuditChainHeadRecordConfiguration
         {
             table.HasCheckConstraint(
                 "ck_audit_chain_head_global_key",
-                "chain_key = 'global'");
+                $"chain_key = '{AuditChainHeadStateValidator.GlobalChainKey}'");
             table.HasCheckConstraint(
                 "ck_audit_chain_head_position_nonnegative",
                 "last_chain_position >= 0");
@@ -46,7 +46,7 @@ public sealed class AuditChainHeadRecordConfiguration
 
         builder.HasData(new AuditChainHeadRecord
         {
-            ChainKey = "global",
+            ChainKey = AuditChainHeadStateValidator.GlobalChainKey,
             LastChainPosition = 0,
             LastHash = new byte[32]
         });

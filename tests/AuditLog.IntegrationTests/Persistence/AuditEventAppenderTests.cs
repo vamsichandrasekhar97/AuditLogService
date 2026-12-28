@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AuditLog.Domain.AuditEvents;
+using AuditLog.Infrastructure.Hashing;
 using AuditLog.Infrastructure.Persistence;
 using AuditLog.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +40,7 @@ public sealed class AuditEventAppenderTests
 
         await using (var writeContext = _fixture.CreateDbContext())
         {
-            var appender = new AuditEventAppender(writeContext);
+            var appender = CreateAppender(writeContext);
             await appender.AppendAsync(auditEvent, CancellationToken.None);
         }
 
@@ -67,7 +68,7 @@ public sealed class AuditEventAppenderTests
 
         await using (var writeContext = _fixture.CreateDbContext())
         {
-            await new AuditEventAppender(writeContext)
+            await CreateAppender(writeContext)
                 .AppendAsync(auditEvent, CancellationToken.None);
         }
 
@@ -88,13 +89,13 @@ public sealed class AuditEventAppenderTests
 
         await using (var firstContext = _fixture.CreateDbContext())
         {
-            await new AuditEventAppender(firstContext)
+            await CreateAppender(firstContext)
                 .AppendAsync(auditEvent, CancellationToken.None);
         }
 
         await using var duplicateContext = _fixture.CreateDbContext();
         var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
-            new AuditEventAppender(duplicateContext)
+            CreateAppender(duplicateContext)
                 .AppendAsync(auditEvent, CancellationToken.None));
 
         var postgresException = Assert.IsType<PostgresException>(exception.InnerException);
@@ -111,7 +112,7 @@ public sealed class AuditEventAppenderTests
         await using (var writeContext = _fixture.CreateDbContext())
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                new AuditEventAppender(writeContext)
+                CreateAppender(writeContext)
                     .AppendAsync(auditEvent, cancellationSource.Token));
         }
 
@@ -141,7 +142,7 @@ public sealed class AuditEventAppenderTests
         await using var dbContext = new AuditLogDbContext(options);
 
         var exception = await Record.ExceptionAsync(() =>
-            new AuditEventAppender(dbContext).AppendAsync(CreateEvent(), CancellationToken.None));
+            CreateAppender(dbContext).AppendAsync(CreateEvent(), CancellationToken.None));
 
         Assert.NotNull(exception);
         var currentException = exception;
@@ -185,6 +186,13 @@ public sealed class AuditEventAppenderTests
     private async Task AssertConstraintRejectsRecordAsync(AuditEventRecord record)
     {
         await using var dbContext = _fixture.CreateDbContext();
+        var head = await dbContext.AuditChainHeads
+            .AsNoTracking()
+            .SingleAsync(item => item.ChainKey == "global");
+        record.ChainPosition = checked(head.LastChainPosition + 1);
+        record.PreviousHash = head.LastHash.ToArray();
+        record.EventHash = new byte[32];
+        record.CanonicalizationVersion = AuditEventHashCalculator.CanonicalizationVersion;
         dbContext.AuditEvents.Add(record);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => dbContext.SaveChangesAsync());
@@ -207,4 +215,7 @@ public sealed class AuditEventAppenderTests
             payload,
             MicrosecondAlignedTimestamp);
     }
+
+    private static AuditEventAppender CreateAppender(AuditLogDbContext dbContext) =>
+        new(dbContext, new AuditEventHashCalculator(new AuditEventCanonicalizer()));
 }

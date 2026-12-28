@@ -107,9 +107,9 @@ public class AuditLogDbContextModelTests
         var nonzeroHash = new byte[32];
         nonzeroHash[0] = 1;
 
-        Assert.False(SatisfiesGenesisHashConstraint(0, nonzeroHash));
-        Assert.True(SatisfiesGenesisHashConstraint(0, new byte[32]));
-        Assert.True(SatisfiesGenesisHashConstraint(1, nonzeroHash));
+        Assert.False(AuditChainHeadStateValidator.SatisfiesGenesisHashConstraint(0, nonzeroHash));
+        Assert.True(AuditChainHeadStateValidator.SatisfiesGenesisHashConstraint(0, new byte[32]));
+        Assert.True(AuditChainHeadStateValidator.SatisfiesGenesisHashConstraint(1, nonzeroHash));
     }
 
     private static AuditLogDbContext CreateContext()
@@ -148,6 +148,4 @@ public class AuditLogDbContextModelTests
         Assert.Equal(expectedSql, constraint.Sql);
     }
 
-    private static bool SatisfiesGenesisHashConstraint(long chainPosition, byte[] hash) =>
-        chainPosition != 0 || hash.SequenceEqual(new byte[32]);
 }
