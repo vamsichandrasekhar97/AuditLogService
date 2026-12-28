@@ -2,7 +2,10 @@ using AuditLog.Api.Controllers;
 using AuditLog.Api.DependencyInjection;
 using AuditLog.Api.Services;
 using AuditLog.Api.Validation;
+using AuditLog.Application.AuditEvents.Append;
 using AuditLog.Application.AuditEvents.Query;
+using AuditLog.Domain.AuditEvents;
+using AuditLog.Infrastructure.Hashing;
 using AuditLog.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
@@ -88,7 +91,7 @@ public sealed class AuditEventsControllerTests
     }
 
     [Fact]
-    public void AddAuditLogApiServices_ResolvesQueryDependenciesWithoutDatabaseAccess()
+    public void AddAuditLogApiServices_ResolvesQueryAndAppendDependenciesWithoutDatabaseAccess()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -101,6 +104,13 @@ public sealed class AuditEventsControllerTests
 
         Assert.IsType<QueryAuditEventsUseCase>(
             scope.ServiceProvider.GetRequiredService<QueryAuditEventsUseCase>());
+        Assert.IsType<AppendAuditEventUseCase>(
+            scope.ServiceProvider.GetRequiredService<AppendAuditEventUseCase>());
+        Assert.IsType<AuditEventAppender>(
+            scope.ServiceProvider.GetRequiredService<IAuditEventAppender>());
+        Assert.Same(
+            TimeProvider.System,
+            scope.ServiceProvider.GetRequiredService<TimeProvider>());
         Assert.IsType<AuditEventQueryReader>(
             scope.ServiceProvider.GetRequiredService<IAuditEventQueryReader>());
         Assert.IsType<AuditEventContinuationTokenProtector>(
@@ -111,9 +121,21 @@ public sealed class AuditEventsControllerTests
     {
         var dataProtectionProvider = new EphemeralDataProtectionProvider();
         return new AuditEventsController(
+            new AppendAuditEventUseCase(
+                new UnusedAuditEventAppender(),
+                TimeProvider.System),
+            new AppendAuditEventRequestValidator(),
             new QueryAuditEventsUseCase(queryReader),
             new AuditEventQueryRequestValidator(),
             new AuditEventContinuationTokenProtector(dataProtectionProvider));
+    }
+
+    private sealed class UnusedAuditEventAppender : IAuditEventAppender
+    {
+        public Task<AuditEventAppendMetadata> AppendAsync(
+            AuditEvent auditEvent,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Append is not used by these query tests.");
     }
 
     private sealed class FakeAuditEventQueryReader(params AuditEventQueryResult[] results)

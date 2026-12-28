@@ -831,7 +831,7 @@ test: protect auditlog_test from integration migrations
 - **Task:** Implement only the Scenario A query capability based on AI-019A assumptions; do not implement or modify append behavior.
 - **Date:** 28 December 2026
 - **AI tool/mode:** GitHub Copilot SDK in VS Code — coding assistant.
-- **AI contribution:** Added an Application query port/use case/result contract and an EF Core `AsNoTracking` reader ordered by `chain_position`. Added only `GET /api/v1/audit-events`, query validation and response DTOs, API composition-root registrations, authenticated opaque continuation tokens using ASP.NET Core Data Protection, and example `.http` requests. Query implements the documented metadata filters, UTC half-open timestamp range, default page size 50 and maximum 200, and a chain-head upper bound with keyset continuation. A broader interim edit briefly included append-route files; those were removed when the task was narrowed. No append endpoint or changes to existing append logic remain in the final changes.
+- **AI contribution:** Added an Application query port/use case/result contract and an EF Core `AsNoTracking` reader ordered by `chain_position`. Added only `GET /api/v1/audit-events`, query validation and response DTOs, API composition-root registrations, authenticated opaque continuation tokens using ASP.NET Core Data Protection, and example `.http` requests. Query implements the documented metadata filters, UTC half-open timestamp range, default page size 50 and maximum 200, and a chain-head upper bound with keyset continuation. A broader interim edit briefly included append-route files; those were removed when the task was narrowed. AI-019B itself did not implement the append endpoint or change existing append logic; the separate AI-020 entry records the subsequent HTTP route work.
 - **Contract status and traceability:** These are implementation assumptions, not stakeholder-approved requirements or formal SRS acceptance. FR-A02/FR-A03 and AC-A03/AC-A04 retain their SRS status; FR-A06 remains unresolved beyond the existing ADR-17 initial event contract. ADR-18 is unchanged. No total count, retry, idempotency, update/delete endpoint, authorization policy, or Scenario B/C behavior was added.
 - **Files modified or added (26):**
   - `docs/architecture.md`
@@ -875,6 +875,29 @@ test: protect auditlog_test from integration migrations
 - **Limitations:** The API tests call controllers directly and verify DI resolution; they do not exercise a live HTTP host or PostgreSQL. The in-memory EF query tests do not prove Npgsql translation, database collation behavior, or runtime pagination under concurrency. Data Protection keys must be persisted/shared where tokens must survive restarts or work across instances. Authorization and external exposure remain unresolved under ADR-13.
 - **Review status:** Awaiting human review.
 - **Proposed Git commit subject:** `feat: add audit event query API`
+- **Related Git Commit:** Not committed.
+
+## AI-020 — Scenario A Audit Event Append HTTP API
+
+- **Task:** Add only the HTTP append capability to the existing Scenario A audit-event API.
+- **Date:** 28 December 2026.
+- **AI tool/mode:** GitHub Copilot SDK in VS Code — coding assistant.
+- **AI contribution:** Added `POST /api/v1/audit-events` to the existing controller. The endpoint validates required event fields and object payloads, then reuses `AppendAuditEventUseCase`, its `TimeProvider`-based server-generated event ID/UTC timestamp, and the existing atomic Infrastructure appender. Success returns `201 Created` with event ID, timestamp, and chain position; `CreatedAtAction` targets the existing query resource filtered by event ID. Invalid input returns `400` Problem Details; operational appender failures remain operational errors. Only the missing append DI registrations were added; existing query registrations and behavior were preserved.
+- **Contract status and scope:** The HTTP contract is an implementation assumption, not formal SRS acceptance. FR-A06 remains unresolved. The caller-supplied actor ID is not treated as authenticated identity; no authentication/authorization, retry/idempotency, Scenario B/C, migration, or database changes were introduced. The existing Application/Domain/Infrastructure append semantics and hash-chain implementation were not modified.
+- **Files modified or added (10):**
+  - `docs/architecture.md`
+  - `docs/ai-usage-log.md`
+  - `src/AuditLog.Api/AuditLog.Api.http`
+  - `src/AuditLog.Api/Controllers/AppendAuditEventRequest.cs`
+  - `src/AuditLog.Api/Controllers/AppendAuditEventResponse.cs`
+  - `src/AuditLog.Api/Controllers/AuditEventsController.cs`
+  - `src/AuditLog.Api/DependencyInjection/AuditLogApiServiceCollectionExtensions.cs`
+  - `src/AuditLog.Api/Validation/AppendAuditEventRequestValidator.cs`
+  - `tests/AuditLog.IntegrationTests/Api/AuditEventAppendControllerTests.cs`
+  - `tests/AuditLog.IntegrationTests/Api/AuditEventsControllerTests.cs`
+- **Validation:** Full solution build — succeeded. Append/query API tests — 10 passed, 0 failed, 0 skipped. Existing append unit tests — 27 passed, 0 failed, 0 skipped. `git diff --check` — previously completed without errors.
+- **Limitations:** The success controller test verifies `CreatedAtActionResult`, action name, and `eventId` route value; the generated HTTP `Location` header has not been directly verified through an executing HTTP host. The controller uses the standard `CreatedAtAction` mechanism targeting the query action. PostgreSQL append runtime behavior remains subject to the existing chain-schema and integration-test safety prerequisites. External authorization remains unresolved under ADR-13.
+- **Proposed Git commit subject:** `feat: add audit event append API`
 - **Related Git Commit:** Not committed.
 
 # 6. Future AI-Assisted Activities

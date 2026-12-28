@@ -23,3 +23,19 @@ GET {{AuditLog.Api_HostAddress}}/api/v1/audit-events?continuationToken={{nextPag
 Accept: application/json
 
 ###
+
+### Append an audit event
+POST {{AuditLog.Api_HostAddress}}/api/v1/audit-events
+Content-Type: application/json
+
+{
+  "eventType": "account.read",
+  "actorId": "caller-123",
+  "resourceType": "account",
+  "resourceId": "account-456",
+  "payload": {
+    "source": "manual-test"
+  }
+}
+
+###

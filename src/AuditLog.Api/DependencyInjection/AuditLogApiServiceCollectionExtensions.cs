@@ -1,5 +1,6 @@
 using AuditLog.Api.Services;
 using AuditLog.Api.Validation;
+using AuditLog.Application.AuditEvents.Append;
 using AuditLog.Application.AuditEvents.Query;
 using AuditLog.Application.AuditEvents.Verification;
 using AuditLog.Infrastructure.Hashing;
@@ -18,6 +19,10 @@ public static class AuditLogApiServiceCollectionExtensions
 
         services.AddSingleton<AuditEventCanonicalizer>();
         services.AddSingleton<AuditEventHashCalculator>();
+        services.AddScoped<IAuditEventAppender, AuditEventAppender>();
+        services.AddScoped<AppendAuditEventUseCase>();
+        services.AddSingleton<AppendAuditEventRequestValidator>();
+        services.AddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<IAuditEventQueryReader, AuditEventQueryReader>();
         services.AddScoped<QueryAuditEventsUseCase>();
         services.AddScoped<IAuditChainVerifier, AuditChainVerifier>();

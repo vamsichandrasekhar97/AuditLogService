@@ -153,15 +153,23 @@ These folders are organizational suggestions, not additional requirements.
 
 ## 3. Scenario A API proposal
 
-The SRS confirms capabilities, not HTTP routes or wire contracts. AI-019B implements only the query behavior below based on the AI-019A proposal. The proposed append route remains unimplemented and unchanged. Query assumptions do not amend the SRS, establish stakeholder approval, or resolve FR-A06. The verification route remains the human-approved assessment route.
+The SRS confirms capabilities, not HTTP routes or wire contracts. AI-019B implemented query behavior based on the AI-019A proposal; AI-020 adds the append HTTP route by reusing the existing append use case and atomic appender. These API contracts remain implementation assumptions, do not amend the SRS, and do not resolve FR-A06. The verification route remains the human-approved assessment route.
 
 | Capability     | Proposed route              | Contract status                                                                                                                 |
 | -------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Append         | `POST /api/v1/audit-events` | AI-019A proposal only; no append endpoint is implemented by AI-019B. FR-A06 remains open.                                         |
+| Append         | `POST /api/v1/audit-events` | Implemented by AI-020 using the existing append use case and appender; the API contract is an implementation assumption and FR-A06 remains open. |
 | Query/paginate | `GET /api/v1/audit-events`  | AI-019B query implementation assumptions; formal SRS acceptance remains open under FR-A02, FR-A03, and ADR-09.                    |
 | Verify chain   | `GET /audit/verify`         | Full global-chain verification is synchronous; its result contract is described in Section 5.                                   |
 
 The API should not expose update or delete operations for audit records. Error response formats and exact client-visible failure semantics also require approval. A consistent problem-details format is a recommendation, not an SRS requirement.
+
+### Append HTTP contract — AI-020 implementation assumptions
+
+`POST /api/v1/audit-events` accepts `eventType`, `actorId`, required `resourceType` and `resourceId`, and an optional object-valued `payload`. The endpoint does not accept an event ID or timestamp: the existing Application use case generates the event ID and obtains/truncates the UTC timestamp using `TimeProvider`, then delegates persistence and atomic chain append to the existing Infrastructure appender.
+
+A successful append returns `201 Created` with `eventId`, `timestamp`, and `chainPosition`. Its `Location` identifies the existing audit-event query resource filtered by the new event ID. Invalid required values, an incomplete/blank resource pair, or a supplied non-object payload return `400 Bad Request` with Problem Details. Operational append failures are not converted into validation errors. The caller-supplied `actorId` is not an authenticated identity; no authentication or authorization policy is added.
+
+These are API implementation assumptions only. They do not formally accept FR-A01/FR-A06 or finalize the business event contract; FR-A06 remains unresolved. The atomic transaction, hash-chain behavior, validation rules, and server-generated values continue to be owned by the existing Application, Domain, and Infrastructure implementations.
 
 ### Query and pagination implementation assumptions — AI-019B
 
