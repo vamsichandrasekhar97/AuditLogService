@@ -691,6 +691,27 @@ test: protect auditlog_test from integration migrations
 - **Proposed Git commit subject:** `test: add PostgreSQL JSONB JCS round-trip coverage`
 - **Related Git Commit:** Not committed.
 
+## AI-015 — Implement the approved hash envelope and SHA-256 digest
+
+- **Task:** Construct the approved ADR-18 version-1 hash envelope and calculate its SHA-256 digest in Infrastructure.
+- **Date:** 28 December 2026
+- **AI tool/mode:** GitHub Copilot SDK in VS Code — coding assistant.
+- **Prompt summary:** Implement ADR-18 exactly using the existing JCS adapter; add focused unit tests for envelope bytes, deterministic SHA-256, field sensitivity, validation, version, and digest representation. Do not integrate with persistence or sequencing.
+- **AI contribution:** Added an Infrastructure hash calculator that writes all nine approved envelope properties, including explicit nulls, formats the event ID, timestamp, and previous hash per ADR-18, passes the JSON to the existing canonicalizer, and computes SHA-256 over the canonical UTF-8 output. It returns the raw 32-byte digest, rejects invalid previous-hash lengths and timestamps outside the approved UTC/microsecond profile, and does not alter append or persistence behavior. Added fixed canonical-byte and independently calculated digest-vector tests, deterministic and field-sensitivity tests, and invalid/unsupported-input coverage.
+- **Files modified:**
+  - `src/AuditLog.Infrastructure/Hashing/AuditEventHashCalculator.cs` — created.
+  - `tests/AuditLog.UnitTests/Infrastructure/Hashing/AuditEventHashCalculatorTests.cs` — created.
+  - `docs/architecture.md`
+  - `docs/ai-usage-log.md`
+- **Review status:** Awaiting human review.
+- **Scope confirmation:** No changes to the ADR-18 contract, existing canonicalizer behavior, Domain or Application code, append persistence, chain sequencing, API, database schema, or migrations. No PostgreSQL access.
+- **Validation performed:**
+  - `dotnet test .\tests\AuditLog.UnitTests\AuditLog.UnitTests.csproj -p:SuppressImplicitGitSourceLink=true --filter "FullyQualifiedName~AuditEventCanonicalizerTests|FullyQualifiedName~AuditEventHashCalculatorTests"` — passed: 40 passed, 0 failed, 0 skipped.
+  - `dotnet build .\AuditLogService.sln -p:SuppressImplicitGitSourceLink=true` — succeeded: 0 warnings, 0 errors.
+  - `git diff --check` — passed.
+- **Proposed Git commit subject:** `feat: add audit event hash envelope calculation`
+- **Related Git Commit:** Not committed.
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.
