@@ -23,6 +23,44 @@ namespace AuditLog.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AuditLog.Infrastructure.Persistence.Entities.AuditChainHeadRecord", b =>
+                {
+                    b.Property<string>("ChainKey")
+                        .HasColumnType("text")
+                        .HasColumnName("chain_key");
+
+                    b.Property<long>("LastChainPosition")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_chain_position");
+
+                    b.Property<byte[]>("LastHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("last_hash");
+
+                    b.HasKey("ChainKey")
+                        .HasName("pk_audit_chain_head");
+
+                    b.ToTable("audit_chain_head", "public", t =>
+                        {
+                            t.HasCheckConstraint("ck_audit_chain_head_genesis_hash", "last_chain_position <> 0 OR last_hash = decode(repeat('00', 32), 'hex')");
+
+                            t.HasCheckConstraint("ck_audit_chain_head_global_key", "chain_key = 'global'");
+
+                            t.HasCheckConstraint("ck_audit_chain_head_hash_length", "octet_length(last_hash) = 32");
+
+                            t.HasCheckConstraint("ck_audit_chain_head_position_nonnegative", "last_chain_position >= 0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            ChainKey = "global",
+                            LastChainPosition = 0L,
+                            LastHash = new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+                        });
+                });
+
             modelBuilder.Entity("AuditLog.Infrastructure.Persistence.Entities.AuditEventRecord", b =>
                 {
                     b.Property<Guid>("EventId")
@@ -34,6 +72,19 @@ namespace AuditLog.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("actor_id");
 
+                    b.Property<short>("CanonicalizationVersion")
+                        .HasColumnType("smallint")
+                        .HasColumnName("canonicalization_version");
+
+                    b.Property<long>("ChainPosition")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chain_position");
+
+                    b.Property<byte[]>("EventHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("event_hash");
+
                     b.Property<string>("EventType")
                         .IsRequired()
                         .HasColumnType("text")
@@ -42,6 +93,11 @@ namespace AuditLog.Infrastructure.Persistence.Migrations
                     b.Property<JsonElement?>("Payload")
                         .HasColumnType("jsonb")
                         .HasColumnName("payload");
+
+                    b.Property<byte[]>("PreviousHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("previous_hash");
 
                     b.Property<string>("ResourceId")
                         .HasColumnType("text")
@@ -59,13 +115,25 @@ namespace AuditLog.Infrastructure.Persistence.Migrations
                     b.HasKey("EventId")
                         .HasName("pk_audit_events");
 
+                    b.HasIndex("ChainPosition")
+                        .IsUnique()
+                        .HasDatabaseName("ux_audit_events_chain_position");
+
                     b.ToTable("audit_events", "public", t =>
                         {
                             t.HasCheckConstraint("ck_audit_events_actor_id_non_whitespace", "length(btrim(actor_id, chr(9) || chr(10) || chr(11) || chr(12) || chr(13) || chr(32) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288))) > 0");
 
+                            t.HasCheckConstraint("ck_audit_events_canonicalization_version_positive", "canonicalization_version > 0");
+
+                            t.HasCheckConstraint("ck_audit_events_chain_position_positive", "chain_position > 0");
+
+                            t.HasCheckConstraint("ck_audit_events_event_hash_length", "octet_length(event_hash) = 32");
+
                             t.HasCheckConstraint("ck_audit_events_event_type_non_whitespace", "length(btrim(event_type, chr(9) || chr(10) || chr(11) || chr(12) || chr(13) || chr(32) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288))) > 0");
 
                             t.HasCheckConstraint("ck_audit_events_payload_object", "payload IS NULL OR jsonb_typeof(payload) = 'object'");
+
+                            t.HasCheckConstraint("ck_audit_events_previous_hash_length", "octet_length(previous_hash) = 32");
 
                             t.HasCheckConstraint("ck_audit_events_resource_fields_paired", "(resource_type IS NULL AND resource_id IS NULL) OR (resource_type IS NOT NULL AND resource_id IS NOT NULL)");
                         });

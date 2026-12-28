@@ -1,9 +1,1 @@
-# Assessment Attestation
-
-This document will be completed after development.
-
-It will describe the actual AI tools used, the engineer's
-contributions, code review activities, testing performed,
-and any known limitations.
-
-No completion or testing claims are made at this stage.
+I, Chandrasekharuni Vamsi Naga Vishal attest that this submission is my own individual work, completed on my own machine and accounts, and that it honestly reflects my development process and use of AI.

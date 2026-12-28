@@ -343,3 +343,16 @@ No unconfirmed business assumption is adopted as a requirement in this SRS. In p
 | Health-check, metric, migration, backup/restore, failure-recovery, and monitoring expectations and ownership  | OPS-R01–OPS-R07, AC-X02                                    | Open operational decisions                     |
 
 No implementation should treat these unresolved decisions or recommendations as approved business requirements.
+
+## 9. Implementation Evidence Snapshot — 28 December 2026
+
+This supplemental snapshot records current implementation evidence without changing the original requirement statuses or acceptance criteria. Partial implementation and focused tests do not establish stakeholder acceptance or complete a scenario.
+
+| Area | Current evidence | Status and remaining boundary |
+| --- | --- | --- |
+| Scenario A persistence and chain | The additive chain migration was reported applied only to `auditlog_integration_test`; migration history/schema and the position-0 zero-hash genesis head were verified. The reported PostgreSQL integration project run was 60 passed, 0 failed, 0 skipped; the focused verifier run was 3 passed, 0 failed, 0 skipped, including restored event/head tampering. | Implemented and exercised for the tested disposable database and cases. This does not establish all environments, operational acceptance, or all Scenario A contract decisions. |
+| Scenario B retention | An optional duration representation and a pure evaluator report whether an explicit duration has elapsed relative to the event timestamp and supplied evaluation time. Seven focused evaluator tests passed, including unset/negative durations and time boundaries. | Partial, non-destructive engineering proposal only. No default, approved time basis, policy binding, eligibility scope/holds, scheduling, archival, deletion, or execution. |
+| Scenario B redaction and export | A recursive payload projection and asynchronous stream over existing query pages are implemented; prior focused tests cover event/chain evidence and preservation of stored source payload and original hashes. | Partial scaffolding only. No approved field policy, durable archive/retrieval, HTTP export/delivery, authorization, point-in-time snapshot, or independently verifiable filtered-chain claim. |
+| Scenario C recording | A recording endpoint reuses the append path. The request names the caller value `assertedActorId`; the event payload records `actorIdentitySource: caller-supplied`. Two focused use-case unit tests and five controller/API tests passed, including wire-field naming and validation. | Partial provisional recording only. The endpoint does not authenticate actors or instrument real access points, and no completeness guarantee, regulator authorization/reporting, or compliance claim exists. Client ID and activity category remain payload-only filters. |
+
+The retention timestamp basis and Scenario C recording shape remain engineering proposals pending stakeholder review. The earlier full-suite run's nine failures were associated with the then-missing `audit_chain_head` schema and enforced `AUDITLOG_TEST_CONNECTION_STRING` gate; later reported PostgreSQL integration results apply to the dedicated disposable database only. Do not treat any of these results as proof that the entire assessment or all acceptance criteria passed.

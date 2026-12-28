@@ -10,4 +10,7 @@ public sealed record AuditEventQueryItem(
     string? ResourceId,
     JsonElement? Payload,
     DateTimeOffset Timestamp,
-    long ChainPosition);
+    long ChainPosition,
+    byte[] PreviousHash,
+    byte[] EventHash,
+    short CanonicalizationVersion);

@@ -3,6 +3,8 @@ using AuditLog.Api.DependencyInjection;
 using AuditLog.Api.Services;
 using AuditLog.Api.Validation;
 using AuditLog.Application.AuditEvents.Append;
+using AuditLog.Application.AuditEvents.ClientAccountAccess;
+using AuditLog.Application.AuditEvents.Export;
 using AuditLog.Application.AuditEvents.Query;
 using AuditLog.Domain.AuditEvents;
 using AuditLog.Infrastructure.Hashing;
@@ -35,6 +37,9 @@ public sealed class AuditEventsControllerTests
             "a-1",
             null,
             new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero),
+            1,
+            new byte[32],
+            new byte[32],
             1);
         var reader = new FakeAuditEventQueryReader(
             new AuditEventQueryResult([item], 3, 1),
@@ -106,8 +111,14 @@ public sealed class AuditEventsControllerTests
             scope.ServiceProvider.GetRequiredService<QueryAuditEventsUseCase>());
         Assert.IsType<AppendAuditEventUseCase>(
             scope.ServiceProvider.GetRequiredService<AppendAuditEventUseCase>());
+        Assert.IsType<RecordClientAccountAccessUseCase>(
+            scope.ServiceProvider.GetRequiredService<RecordClientAccountAccessUseCase>());
+        Assert.IsType<RecordClientAccountAccessRequestValidator>(
+            scope.ServiceProvider.GetRequiredService<RecordClientAccountAccessRequestValidator>());
         Assert.IsType<AuditEventAppender>(
             scope.ServiceProvider.GetRequiredService<IAuditEventAppender>());
+        Assert.IsType<ExportAuditEventsUseCase>(
+            scope.ServiceProvider.GetRequiredService<ExportAuditEventsUseCase>());
         Assert.Same(
             TimeProvider.System,
             scope.ServiceProvider.GetRequiredService<TimeProvider>());

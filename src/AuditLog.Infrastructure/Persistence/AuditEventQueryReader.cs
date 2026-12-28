@@ -110,5 +110,8 @@ public sealed class AuditEventQueryReader : IAuditEventQueryReader
             record.ResourceId,
             record.Payload?.Clone(),
             record.Timestamp,
-            record.ChainPosition);
+            record.ChainPosition,
+            record.PreviousHash.ToArray(),
+            record.EventHash.ToArray(),
+            record.CanonicalizationVersion);
 }

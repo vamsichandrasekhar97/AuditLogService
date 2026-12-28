@@ -24,6 +24,21 @@ Accept: application/json
 
 ###
 
+### Record a client-account access audit event (caller-supplied actor; not authenticated)
+POST {{AuditLog.Api_HostAddress}}/api/v1/client-account-access-audits
+Content-Type: application/json
+
+{
+  "activityCategory": "account.read",
+  "assertedActorId": "caller-123",
+  "clientId": "client-789",
+  "accountId": "account-456",
+  "accessOutcome": "allowed",
+  "correlationId": "corr-101"
+}
+
+###
+
 ### Append an audit event
 POST {{AuditLog.Api_HostAddress}}/api/v1/audit-events
 Content-Type: application/json

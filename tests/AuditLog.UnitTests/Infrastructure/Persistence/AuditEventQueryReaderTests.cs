@@ -12,9 +12,18 @@ public sealed class AuditEventQueryReaderTests
     {
         var timestamp = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
         var matchingId = Guid.NewGuid();
+        var matchingRecord = CreateRecord(
+            1,
+            matchingId,
+            timestamp,
+            "alice",
+            "account",
+            "a-1");
+        matchingRecord.PreviousHash = Enumerable.Repeat((byte)0x11, 32).ToArray();
+        matchingRecord.EventHash = Enumerable.Repeat((byte)0x22, 32).ToArray();
         await using var context = await CreateContextAsync(
             3,
-            CreateRecord(1, matchingId, timestamp, "alice", "account", "a-1"),
+            matchingRecord,
             CreateRecord(2, Guid.NewGuid(), timestamp, "alice", "account", "a-1"),
             CreateRecord(3, Guid.NewGuid(), timestamp.AddMicroseconds(1), "alice", "account", "a-1"));
 
@@ -37,6 +46,9 @@ public sealed class AuditEventQueryReaderTests
         var item = Assert.Single(result.Items);
         Assert.Equal(matchingId, item.EventId);
         Assert.Equal(1, item.ChainPosition);
+        Assert.Equal(Enumerable.Repeat((byte)0x11, 32), item.PreviousHash);
+        Assert.Equal(Enumerable.Repeat((byte)0x22, 32), item.EventHash);
+        Assert.Equal(1, item.CanonicalizationVersion);
         Assert.Equal(3, result.UpperBoundChainPosition);
         Assert.Null(result.NextAfterChainPosition);
     }
