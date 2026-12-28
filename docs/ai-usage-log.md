@@ -712,6 +712,33 @@ test: protect auditlog_test from integration migrations
 - **Proposed Git commit subject:** `feat: add audit event hash envelope calculation`
 - **Related Git Commit:** Not committed.
 
+## AI-016 — Chain Persistence Schema (EF Model Only; Migration Deferred)
+
+- **Task:** Define and test the Infrastructure-owned EF Core model for the approved global audit hash chain, without generating or applying a migration.
+- **Date:** 28 December 2026
+- **AI tool/mode:** GitHub Copilot SDK in VS Code — coding assistant.
+- **Prompt summary:** Implement the chain metadata entity/configuration and singleton chain-head model where consistent with approved ADRs; add focused EF model tests; update architecture traceability and this log. Do not access PostgreSQL or generate/apply migrations.
+- **AI contribution:** Added required chain position, previous hash, event hash, and canonicalization version fields to the Infrastructure persistence record; configured PostgreSQL types, a unique chain-position index, and checks for positive position/version and 32-byte hashes. Added a singleton chain-head entity using fixed text key `global` as a storage-level convention, with a nonnegative position, 32-byte hash, and a model seed at position 0 with the all-zero genesis sentinel. Added a check requiring that position 0 use exactly the zero sentinel while leaving positive-position hashes unrestricted apart from their required length. Added tests that inspect EF Core design-time model metadata and exercise the genesis invariant without opening a database connection.
+- **AI-016 review findings and resolutions:** The review noted that ADR-05 approves the singleton global head but does not prescribe the literal key; the architecture now identifies `global` explicitly as an Infrastructure storage convention, not an ADR requirement or new chain identity. The review also found that the model did not prevent position 0 with a different 32-byte hash; the new check constraint enforces the approved genesis invariant, and the negative model-level test covers a nonzero 32-byte hash at position 0 while confirming positive-position hashes remain unrestricted.
+- **Files modified or added:**
+  - `src/AuditLog.Infrastructure/Persistence/Entities/AuditEventRecord.cs`
+  - `src/AuditLog.Infrastructure/Persistence/Entities/AuditChainHeadRecord.cs` — created.
+  - `src/AuditLog.Infrastructure/Persistence/Configurations/AuditEventRecordConfiguration.cs`
+  - `src/AuditLog.Infrastructure/Persistence/Configurations/AuditChainHeadRecordConfiguration.cs` — created.
+  - `src/AuditLog.Infrastructure/Persistence/AuditLogDbContext.cs`
+  - `tests/AuditLog.UnitTests/Infrastructure/Persistence/AuditLogDbContextModelTests.cs` — created.
+  - `docs/architecture.md`
+  - `docs/ai-usage-log.md`
+- **Review status:** Awaiting human review.
+- **Migration status and safety:** Migration generation is deferred. The documented precondition under ADR-14 and Implementation Gate 2 requires inspection of the intended PostgreSQL database and explicit migration/reset approval before generating the chain migration. No database was accessed or inspected; no migration was generated or applied; no records were backfilled, reordered, rewritten, or deleted. The empty-`audit_events` requirement remains in force unless a separate backfill policy is approved.
+- **Validation performed:**
+  - `dotnet test .\tests\AuditLog.UnitTests\AuditLog.UnitTests.csproj -p:SuppressImplicitGitSourceLink=true --filter "FullyQualifiedName~AuditLogDbContextModelTests"` — passed: 3 passed, 0 failed, 0 skipped, including the genesis-hash constraint test. An earlier initial model-test attempt failed because EF Core 10 does not expose check-constraint metadata on the read-optimized model; the tests were updated to inspect the design-time model and passed on rerun.
+  - `dotnet build .\AuditLogService.sln -p:SuppressImplicitGitSourceLink=true` — succeeded: 0 warnings, 0 errors.
+  - `git diff --check` — passed.
+  - No PostgreSQL integration tests were run.
+- **Proposed Git commit subject:** `feat: add audit hash chain persistence schema`
+- **Related Git Commit:** Not committed.
+
 # 6. Future AI-Assisted Activities
 
 Add a new entry whenever a significant AI-assisted activity is performed.

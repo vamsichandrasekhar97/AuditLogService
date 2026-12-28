@@ -305,6 +305,8 @@ Retain the existing immutable event fields and add:
 
 Add a separate singleton chain-head table holding the global chain key, last position, and last hash. Keep event rows append-only; only this separate head row is advanced by normal appends. Retain the event primary key and add a unique constraint/index for `chain_position`; add constraints for 32-byte hash lengths and positive canonicalization version.
 
+**Infrastructure model status (AI-016):** `AuditEventRecord` and the singleton `AuditChainHeadRecord` are mapped in the Infrastructure EF Core model, including the approved PostgreSQL types, uniqueness and check constraints, and the global position-0 genesis seed. ADR-05 approves a singleton global chain head but does not mandate a literal key value. Infrastructure uses the fixed text key `"global"` as a storage-level convention: the primary key and fixed-key check allow at most one head row and prevent additional chain keys, without introducing a new chain identity or partitioning rule. The model seeds that row at position `0` with the 32-byte zero sentinel. Its check constraints require that position `0` retain that exact sentinel, while allowing any 32-byte hash at positions greater than `0`. This is model/configuration work only; no migration has been generated or applied. Migration generation remains deferred until the intended PostgreSQL database has been inspected and explicit migration/reset approval has been obtained under ADR-14 and Implementation Gate 2. No existing records are assumed to be safe to backfill.
+
 ### Concurrent append and transaction boundary
 
 Infrastructure serializes appends through the singleton head row using PostgreSQL `SELECT ... FOR UPDATE`. In one database transaction it:
@@ -375,7 +377,7 @@ EF Core migrations are the proposed schema-evolution mechanism. Running schema-c
 1. Inspect the intended PostgreSQL database and determine whether `audit_events` contains records. Obtain explicit migration/reset approval before generating a chain migration. Require an empty table unless a separate backfill policy is approved; do not infer historical order.
 2. Implement and test the Infrastructure-owned JCS adapter using the selected `Jcs.Net` 0.2.0 API; preserve the Domain's independence from serialization packages and validate against RFC 8785 standard vectors.
 3. Enforce the approved duplicate-name, numeric, U+0000, and nesting constraints before persistence, and ensure the Application truncates timestamps to microsecond precision before creating the Domain event.
-4. Add chain metadata and the singleton head schema only after the data/migration precondition is resolved.
+4. Define and test the Infrastructure EF model for chain metadata and the singleton head. Do not generate or apply its migration until the intended database has been inspected and explicit migration/reset approval obtained; require an empty `audit_events` table unless a separate backfill policy is approved.
 5. Implement Infrastructure append coordination with the head-row lock and one transaction for event insert plus head advancement; add no automatic retries.
 6. Implement full-chain verification over a consistent PostgreSQL snapshot and expose the approved `GET /audit/verify` contract in the API layer.
 7. Verify deterministic hashing, concurrent appends, transaction rollback, valid and empty chains, tampering, missing positions, and head mismatches with unit and PostgreSQL integration tests.

@@ -13,8 +13,11 @@ public sealed class AuditLogDbContext : DbContext
 
     public DbSet<AuditEventRecord> AuditEvents => Set<AuditEventRecord>();
 
+    public DbSet<AuditChainHeadRecord> AuditChainHeads => Set<AuditChainHeadRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfiguration(new AuditEventRecordConfiguration());
+        modelBuilder.ApplyConfiguration(new AuditChainHeadRecordConfiguration());
     }
 }

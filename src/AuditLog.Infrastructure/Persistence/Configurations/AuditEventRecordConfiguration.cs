@@ -30,6 +30,18 @@ public sealed class AuditEventRecordConfiguration : IEntityTypeConfiguration<Aud
             table.HasCheckConstraint(
                 "ck_audit_events_payload_object",
                 "payload IS NULL OR jsonb_typeof(payload) = 'object'");
+            table.HasCheckConstraint(
+                "ck_audit_events_chain_position_positive",
+                "chain_position > 0");
+            table.HasCheckConstraint(
+                "ck_audit_events_previous_hash_length",
+                "octet_length(previous_hash) = 32");
+            table.HasCheckConstraint(
+                "ck_audit_events_event_hash_length",
+                "octet_length(event_hash) = 32");
+            table.HasCheckConstraint(
+                "ck_audit_events_canonicalization_version_positive",
+                "canonicalization_version > 0");
         });
 
         builder.HasKey(record => record.EventId)
@@ -67,5 +79,29 @@ public sealed class AuditEventRecordConfiguration : IEntityTypeConfiguration<Aud
             .HasColumnType("timestamp with time zone")
             .HasPrecision(6)
             .IsRequired();
+
+        builder.Property(record => record.ChainPosition)
+            .HasColumnName("chain_position")
+            .HasColumnType("bigint")
+            .IsRequired();
+
+        builder.Property(record => record.PreviousHash)
+            .HasColumnName("previous_hash")
+            .HasColumnType("bytea")
+            .IsRequired();
+
+        builder.Property(record => record.EventHash)
+            .HasColumnName("event_hash")
+            .HasColumnType("bytea")
+            .IsRequired();
+
+        builder.Property(record => record.CanonicalizationVersion)
+            .HasColumnName("canonicalization_version")
+            .HasColumnType("smallint")
+            .IsRequired();
+
+        builder.HasIndex(record => record.ChainPosition)
+            .IsUnique()
+            .HasDatabaseName("ux_audit_events_chain_position");
     }
 }
